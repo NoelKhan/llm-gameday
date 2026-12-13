@@ -106,3 +106,19 @@ def test_mid_stream_cut_without_fallback_pages_on_the_breakers_503s():
     assert completion.passed and completion.ttd is None
     assert llm["requests_by_code"]["503"] > 80
     assert llm["upstream_errors"]["mid_stream"] == pytest.approx(5, abs=1)
+
+
+def test_cold_load_with_a_small_model_does_not_page():
+    """Hypothesis: evicting the primary every 4s pages the TTFT SLO (95% within 1s). A 1.5B Q4
+    model reloads from the page cache in about half a second, so most cold starts still beat 1s:
+    client TTFT p95 went from 498ms to 601ms, the TTFT SLI peaked at 29% on its 15s window (a page
+    needs 72% on both windows of a pair), and nothing paged. Status codes stayed clean."""
+    s = scen.load(SCENARIOS / "cold-load.yaml").base
+    r, llm = replay("cold-load-first-run.jsonl", s)
+    assert r.verdict == "fail"
+    ttft, availability = r.outcomes
+    assert ttft.notified_at is None and "never fired within 90s" in ttft.reason
+    assert availability.passed
+    assert set(llm["requests_by_code"]) == {"200"}
+    assert not llm["upstream_errors"] and not llm["fallbacks"]
+    assert 0.2 < llm["sli_peak"]["llm-gateway-ttft"] < 0.72

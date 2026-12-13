@@ -21,6 +21,7 @@ second. Full reports: [docs/examples/](docs/examples/).
 | `mid-stream-cut`      | every primary response cut after 1500 bytes | **no page** (stream SLO too)           | ~6% of answers cut off, the rest via backup | `LLMGatewayFallbackSustained` 45s / 60s         |
 | `mid-stream-cut-solo` | the same, on a route with no fallback       | status-code SLO, on the breaker's 503s | 3 answers cut, then 97% `503 circuit_open`  | `SLOErrorBudgetBurnPage` availability 25s / 95s |
 | `primary-down`        | primary refuses connections                 | no page, by design                     | every answer, from the fallback target      | `LLMGatewayFallbackSustained` 40s / 60s         |
+| `cold-load`           | primary evicted every 4 s for 2 min         | **no page** (TTFT SLO too)             | every answer; TTFT p95 498 → 601 ms         | none                                            |
 
 The question going in was the SLI trap: a stream that breaks mid-way was already sent with status
 200, so an availability SLO on `gateway_requests_total{code=~"5.."}` cannot see it, and only
@@ -49,7 +50,14 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
 5. **A neighbour's model is a fault too.** Midway through, another app on the same Mac loaded
    `qwen2.5:7b` into the same Ollama. With no fault injected, baseline TTFT p50 went from 68 ms to
    1.1 s and the TTFT SLO (95% within 1 s) paged. The `cold-load` drill could not get a clean
-   baseline while it ran (see Honest limits).
+   baseline while it ran, so it was rerun later on an idle Ollama.
+6. **Evicting a small model is not an incident.** `cold-load` evicted the 1.5B Q4 primary every
+   4 s for 2 minutes (30 evictions) on an otherwise idle Ollama. It expected the TTFT page. It got
+   nothing: the model reloads from the page cache in about half a second, so most cold starts
+   still beat the 1 s threshold. Client TTFT p95 went from 498 ms to 601 ms, the TTFT SLI peaked
+   at 29% on its 15 s window (a page needs 72% on both windows of a pair), and every request
+   returned 200. That run is kept as a failing replay test. A neighbour's 7B model (finding 5)
+   hurt TTFT more than evicting our own model did.
 
 ## Quick start
 
@@ -118,8 +126,8 @@ Go, Docker, Ollama or the models.
 ## Honest limits
 
 - One Mac, one Ollama shared with whatever else runs on it. Another app's 7B model moved TTFT by
-  more than any injected fault did. `cold-load` is written (evict the primary every 4 s and load a
-  second model) but has no clean measurement yet; run it on a quiet machine.
+  more than any injected fault did. `cold-load` was measured on an idle Ollama with a 1.5B primary
+  only; a 7B primary, which takes seconds to load, is not drilled yet.
 - Drill mode is a model of production timing: 5 s polls, x20 windows. The 30 s breaker cooldown is
   not compressed, so breaker effects look larger next to the alert windows than they would in
   production.
