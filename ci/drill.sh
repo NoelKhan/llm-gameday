@@ -16,7 +16,15 @@ if [ ! -d "$GW_DIR/cmd/llm-gateway" ]; then echo "SKIP: no llm-gateway checkout 
 tags=$(curl -fsS -m 3 "$OLLAMA/api/tags" 2>/dev/null) || { echo "SKIP: Ollama not reachable at $OLLAMA"; exit 0; }
 while read -r m; do
   case "$tags" in *"\"$m\""*) ;; *) echo "SKIP: Ollama model $m not pulled"; exit 0 ;; esac
-done < <(grep -o "model: '[^']*'" config/gateway.yaml | sort -u | cut -d"'" -f2)
+done < <("$PY" - "$SCENARIO" <<'EOF'
+import sys, yaml
+route = yaml.safe_load(open(sys.argv[1]))["load"]["model"]
+for r in yaml.safe_load(open("config/gateway.yaml"))["routes"]:
+    if r["model"] == route:
+        for t in r["targets"]:
+            print(t["model"])
+EOF
+)
 if docker ps --format '{{.Names}}' | grep -q '^llm-gameday-'; then
   echo "SKIP: an llm-gameday stack is already running (scripts/stack.sh down first)"; exit 0
 fi

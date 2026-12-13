@@ -5,6 +5,7 @@ drills measured. The first run is kept as it failed: it is the hypothesis the dr
 """
 
 import pytest
+import yaml
 from conftest import FIXTURES, SCENARIOS
 from gameday.clients import Alertmanager, Docker, Grafana, Prometheus, Toxiproxy
 from gameday.runner import Runner
@@ -122,3 +123,29 @@ def test_cold_load_with_a_small_model_does_not_page():
     assert set(llm["requests_by_code"]) == {"200"}
     assert not llm["upstream_errors"] and not llm["fallbacks"]
     assert 0.2 < llm["sli_peak"]["llm-gateway-ttft"] < 0.72
+
+
+def test_cold_load_7b_costs_one_slow_request_per_eviction():
+    """Hypothesis: a 7B reload (~3 s) pages the TTFT SLO. Each eviction made exactly one request
+    slow; the next ones found the model warm. Client TTFT p95 went from 185 ms to 4.5 s, but at 4
+    requests per 8 s eviction the slow share peaked at 50% on the 15 s window, short of the 72% a
+    page needs. The bad share is 1 / (requests per eviction), so more traffic hides it."""
+    s = scen.load(SCENARIOS / "cold-load-7b.yaml").base
+    r, llm = replay("cold-load-7b-first-run.jsonl", s)
+    assert r.verdict == "fail"
+    ttft, availability = r.outcomes
+    assert ttft.notified_at is None and "never fired within 90s" in ttft.reason
+    assert availability.passed
+    assert set(llm["requests_by_code"]) == {"200"}
+    assert 0.3 < llm["sli_peak"]["llm-gateway-ttft"] < 0.72
+
+
+def test_two_requests_in_flight_on_a_7b_page_without_a_fault():
+    """The first 7B attempt ran two requests at once. Ollama served them one at a time, so half the
+    requests queued for about a second and the TTFT page fired 25 s into the baseline, before any
+    fault. The drill aborted as a false positive."""
+    doc = yaml.safe_load((SCENARIOS / "cold-load-7b.yaml").read_text())
+    doc["load"] = {"rps": 1, "model": "chat-7b", "max_tokens": 16, "workers": 2}
+    r, _ = replay("cold-load-7b-queued-baseline.jsonl", scen.parse(doc).base)
+    assert r.verdict == "aborted"
+    assert "before any fault" in r.reason

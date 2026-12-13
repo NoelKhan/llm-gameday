@@ -22,6 +22,7 @@ second. Full reports: [docs/examples/](docs/examples/).
 | `mid-stream-cut-solo` | the same, on a route with no fallback       | status-code SLO, on the breaker's 503s | 3 answers cut, then 97% `503 circuit_open`  | `SLOErrorBudgetBurnPage` availability 25s / 95s |
 | `primary-down`        | primary refuses connections                 | no page, by design                     | every answer, from the fallback target      | `LLMGatewayFallbackSustained` 40s / 60s         |
 | `cold-load`           | primary evicted every 4 s for 2 min         | **no page** (TTFT SLO too)             | every answer; TTFT p95 498 → 601 ms         | none                                            |
+| `cold-load-7b`        | 7B primary evicted every 8 s for 2 min      | **no page** (TTFT SLO too)             | every answer; TTFT p95 185 ms → 4.5 s       | none                                            |
 
 The question going in was the SLI trap: a stream that breaks mid-way was already sent with status
 200, so an availability SLO on `gateway_requests_total{code=~"5.."}` cannot see it, and only
@@ -56,13 +57,26 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
    nothing: the model reloads from the page cache in about half a second, so most cold starts
    still beat the 1 s threshold. Client TTFT p95 went from 498 ms to 601 ms, the TTFT SLI peaked
    at 29% on its 15 s window (a page needs 72% on both windows of a pair), and every request
-   returned 200. That run is kept as a failing replay test. A neighbour's 7B model (finding 5)
-   hurt TTFT more than evicting our own model did.
+   returned 200. That run is kept as a failing replay test.
+7. **A cold load costs one request per eviction, so it never pages.** `cold-load-7b` evicted
+   `qwen2.5:7b` every 8 s (a reload takes ~3 s) and loaded `mistral:7b-instruct` in between.
+   Users felt it: TTFT p95 went from 185 ms to 4.5 s. Nothing paged, because exactly one request
+   per eviction was slow (15 evictions, 15 slow requests) and the next ones found the model warm.
+   At 4 requests per eviction the slow share peaked at 50% on the 15 s window, short of 72%. The
+   bad share is 1 / (requests per eviction), so more traffic hides it, the same shape as the
+   breaker's one trial per cooldown in finding 1. A ratio SLO with a 95% target pages only if
+   almost every request is cold; a TTFT p95 panel shows this fault at once.
+8. **Two requests in flight on a 7B break a 1 s TTFT SLO with no fault at all.** The first 7B
+   attempt ran two requests at once. Ollama served them one at a time, half of them queued for
+   about a second, and the TTFT page fired 25 s into the baseline. The drill aborted as a false
+   positive, and that run is kept as a replay test too. The second run used one request at a
+   time (0.5 rps). A TTFT threshold is a property of the model and its concurrency, not of the
+   gateway.
 
 ## Quick start
 
 You need Docker, Ollama on `:11434` with the two Qwen2.5-1.5B GGUF models in
-`config/gateway.yaml`, Python 3.10+, Go, and an llm-gateway checkout next to this folder (or
+`config/gateway.yaml` (plus `qwen2.5:7b` and `mistral:7b-instruct` for `cold-load-7b`), Python 3.10+, Go, and an llm-gateway checkout next to this folder (or
 `LLM_GATEWAY_DIR`).
 
 ```bash
@@ -126,8 +140,10 @@ Go, Docker, Ollama or the models.
 ## Honest limits
 
 - One Mac, one Ollama shared with whatever else runs on it. Another app's 7B model moved TTFT by
-  more than any injected fault did. `cold-load` was measured on an idle Ollama with a 1.5B primary
-  only; a 7B primary, which takes seconds to load, is not drilled yet.
+  more than any injected fault did. The `cold-load` drills ran on an idle Ollama, one eviction
+  rate each (4 s for the 1.5B, 8 s for the 7B), at one traffic level.
+- One TTFT SLO covers every route. The 7B route needed its own load (one request at a time) to
+  have a clean baseline under the 1 s threshold the 1.5B routes use.
 - Drill mode is a model of production timing: 5 s polls, x20 windows. The 30 s breaker cooldown is
   not compressed, so breaker effects look larger next to the alert windows than they would in
   production.

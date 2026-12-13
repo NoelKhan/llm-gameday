@@ -20,3 +20,7 @@ routes:
   - model: chat-solo
     targets:
       - { backend: proxied, model: 'hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M', ttft_timeout: 8s }
+  # A 7B primary for cold-load-7b: its reload takes seconds, not the 1.5B's half second.
+  - model: chat-7b
+    targets:
+      - { backend: proxied, model: 'qwen2.5:7b', ttft_timeout: 8s }
