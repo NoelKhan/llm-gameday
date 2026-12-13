@@ -1,0 +1,34 @@
+# llm-gameday drill stack. Ollama and llm-gateway run natively on the host; these containers
+# reach them through host.docker.internal. scripts/stack.sh starts all of it.
+#   toxiproxy  :28474 API, :21434 = a proxy in front of the host's Ollama (:11434)
+#   prometheus :29090 (5s scrape/eval, drill rules), alertmanager :29093
+name: llm-gameday
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ['-host=0.0.0.0', '-config=/config/toxiproxy.json']
+    ports:
+      - '127.0.0.1:28474:8474'
+      - '127.0.0.1:21434:21434'
+    extra_hosts: ['host.docker.internal:host-gateway']
+    volumes:
+      - ./config/toxiproxy.json:/config/toxiproxy.json:ro
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=6h
+      - --web.enable-lifecycle
+    ports: ['127.0.0.1:29090:9090']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/rules:/etc/prometheus/rules:ro
+
+  alertmanager:
+    image: prom/alertmanager:v0.31.1
+    command: ['--config.file=/etc/alertmanager/alertmanager.yml']
+    ports: ['127.0.0.1:29093:9093']
+    volumes:
+      - ./config/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro

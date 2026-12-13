@@ -1,0 +1,15 @@
+# ci/e2e.sh: the gateway in front of fake-ollama, no model. Model "cut" breaks every stream
+# after two tokens; "fast" streams normally. No fallback, so the breaker's effect is visible.
+listen: 127.0.0.1:18189
+backends:
+  fake: http://127.0.0.1:18435
+default_ttft_timeout: 2s
+breaker: { failures: 3, cooldown: 60s }
+cache: { max_entries: 0 }
+routes:
+  - model: cut
+    targets:
+      - { backend: fake, model: cut }
+  - model: fast
+    targets:
+      - { backend: fake, model: fast }

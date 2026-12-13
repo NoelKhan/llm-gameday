@@ -1,0 +1,23 @@
+name: cold-load
+description: >-
+  Ollama keeps evicting the primary model (keep_alive 0) and loads a second model in between,
+  as when another app on the same Mac asks for a different model. Requests pay a cold load before
+  their first token. Hypothesis: the TTFT SLO (95% within 1 s) pages; status codes stay clean.
+tags: [ollama, ttft, cold-load]
+load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
+baseline: 45s
+fault:
+  type: ollama_evict
+  model: 'hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M'
+  also_load: 'hf.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF:Q8_0'
+  every: 4s
+  hold_max: 2m
+expect:
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-ttft }
+    fires_within: 90s
+    resolves_within: 150s
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-availability }
+    fires_within: 90s
+    quiet: true

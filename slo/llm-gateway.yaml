@@ -1,0 +1,104 @@
+# SLOs for llm-gateway (../llm-gateway) in front of Ollama. Metric names match
+# llm-gateway/internal/gateway/metrics.go. Two of them answer the same question
+# ("did the user get an answer?") with different SLIs, so the drills can show which pages:
+#   - llm-gateway-availability counts 5xx status codes, the usual HTTP SLI;
+#   - llm-gateway-stream-completion counts streams that broke after the first byte.
+# A stream that breaks mid-way was already sent with status 200, so only the second sees it.
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: llm-gateway-availability
+  displayName: llm-gateway availability (status codes)
+  labels:
+    team: llm-platform
+spec:
+  service: llm-gateway
+  description: Share of LLM requests that do not fail with a 5xx status code.
+  timeWindow:
+    - duration: 30d
+      isRolling: true
+  objectives:
+    - displayName: 99% of requests do not answer 5xx
+      target: 0.99
+  indicator:
+    ratioMetric:
+      bad: gateway_requests_total{job="llm-gateway",code=~"5.."}
+      total: gateway_requests_total{job="llm-gateway"}
+  alerting:
+    pageFor: 2m
+    ticketFor: 15m
+---
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: llm-gateway-stream-completion
+  displayName: llm-gateway stream completion
+  labels:
+    team: llm-platform
+spec:
+  service: llm-gateway
+  description: >-
+    Share of LLM requests whose response was not cut off after the first byte. The gateway
+    cannot fall back once it has started streaming, so these breaks reach the user.
+  timeWindow:
+    - duration: 30d
+      isRolling: true
+  objectives:
+    - displayName: 99% of responses complete
+      target: 0.99
+  indicator:
+    ratioMetric:
+      bad: gateway_upstream_errors_total{job="llm-gateway",reason="mid_stream"}
+      total: gateway_requests_total{job="llm-gateway"}
+  alerting:
+    pageFor: 2m
+    ticketFor: 15m
+---
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: llm-gateway-ttft
+  displayName: llm-gateway time to first token
+  labels:
+    team: llm-platform
+spec:
+  service: llm-gateway
+  description: Share of streamed responses whose first token arrives within 1 s (TTFT p95 under 1 s).
+  timeWindow:
+    - duration: 30d
+      isRolling: true
+  objectives:
+    - displayName: 95% of streams start within 1 s
+      target: 0.95
+  indicator:
+    latencyMetric:
+      histogram: gateway_ttft_seconds
+      selector: '{job="llm-gateway"}'
+      threshold: 1
+  alerting:
+    pageFor: 2m
+    ticketFor: 15m
+---
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: llm-gateway-tokens-per-second
+  displayName: llm-gateway generation speed floor
+  labels:
+    team: llm-platform
+spec:
+  service: llm-gateway
+  description: Share of streamed responses generated faster than 10 tokens per second after the first token.
+  timeWindow:
+    - duration: 30d
+      isRolling: true
+  objectives:
+    - displayName: 95% of streams above 10 tok/s
+      target: 0.95
+  indicator:
+    ratioMetric:
+      bad: gateway_tokens_per_second_bucket{job="llm-gateway",le="10.0"}
+      total: gateway_tokens_per_second_count{job="llm-gateway"}
+  alerting:
+    pageFor: 2m
+    ticketFor: 15m

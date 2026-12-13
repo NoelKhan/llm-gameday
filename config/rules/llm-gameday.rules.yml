@@ -1,0 +1,18 @@
+# Hand-written alerts that slo-compiler does not generate. Already at drill scale (a production
+# version would use 15m windows and `for: 10m`): when the primary target fails before the first
+# byte, the gateway falls back and every user-facing SLO stays green, so only this sees it.
+groups:
+  - name: llm-gameday:llm-gateway:routing
+    rules:
+      - alert: LLMGatewayFallbackSustained
+        expr: sum(rate(gateway_fallbacks_total{job="llm-gateway"}[1m])) > 0.05
+        for: 30s
+        labels:
+          severity: ticket
+          service: llm-gateway
+          team: llm-platform
+        annotations:
+          summary: 'llm-gateway keeps falling back from a target'
+          description: >-
+            More than one fallback every 20 seconds for the last minute. Users still get answers
+            from the next target, but a backend is down or its circuit is open.

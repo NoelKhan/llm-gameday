@@ -1,0 +1,28 @@
+name: mid-stream-cut
+description: >-
+  Toxiproxy closes every connection to the primary after 1500 bytes: headers and a few tokens
+  get through, then the stream breaks. The gateway has already sent 200 and cannot fall back.
+  Measured: the breaker opens after the first breaks, traffic falls back, and one half-open trial
+  per 30s cooldown is cut again. About 6% of answers break at 1 rps and no SLO pages; only the
+  fallback ticket fires. (The first run expected a stream-completion page; see tests/test_replay.py.)
+tags: [streaming, sli-choice]
+load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
+baseline: 45s
+fault:
+  type: toxic
+  proxy: ollama
+  toxic: limit_data
+  attributes: { bytes: 1500 }
+  hold_max: 2m
+expect:
+  - alert: LLMGatewayFallbackSustained
+    fires_within: 90s
+    resolves_within: 120s
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-stream-completion }
+    fires_within: 90s
+    quiet: true
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-availability }
+    fires_within: 90s
+    quiet: true

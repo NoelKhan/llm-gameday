@@ -1,0 +1,144 @@
+# llm-gameday
+
+Chaos drills for a local LLM stack: [llm-gateway](https://github.com/NoelKhan/llm-gateway) in front
+of Ollama. **Which burn-rate alerts page when the slow dependency is a model, and which stay silent?**
+
+It points [gameday-in-a-box](https://github.com/NoelKhan/gameday-in-a-box)'s drill engine at the
+gateway instead of a web API, and adds faults that only LLM serving has: a stream that breaks after
+its first byte, a dead primary with a fallback route, and a model evicted from memory. The alerts
+come from an OpenSLO file compiled by [slo-compiler](https://github.com/NoelKhan/slo-compiler)
+into tested burn-rate rules on the gateway's own metrics. Each drill asserts which alert must fire,
+which must stay quiet, and how fast, and writes a report with TTD, TTR and what users actually got.
+
+## What the drills found
+
+Real runs on an M4 Mac (24 GB) with Ollama on the host and Prometheus, Alertmanager and Toxiproxy
+in Docker. Alert windows are compressed x20 (1h becomes 3m). Load is one streamed chat request a
+second. Full reports: [docs/examples/](docs/examples/).
+
+| Scenario              | Fault                                       | Pages?                                 | Users got                                   | Alert that fired (TTD / TTR)                    |
+| --------------------- | ------------------------------------------- | -------------------------------------- | ------------------------------------------- | ----------------------------------------------- |
+| `mid-stream-cut`      | every primary response cut after 1500 bytes | **no page** (stream SLO too)           | ~6% of answers cut off, the rest via backup | `LLMGatewayFallbackSustained` 45s / 60s         |
+| `mid-stream-cut-solo` | the same, on a route with no fallback       | status-code SLO, on the breaker's 503s | 3 answers cut, then 97% `503 circuit_open`  | `SLOErrorBudgetBurnPage` availability 25s / 95s |
+| `primary-down`        | primary refuses connections                 | no page, by design                     | every answer, from the fallback target      | `LLMGatewayFallbackSustained` 40s / 60s         |
+
+The question going in was the SLI trap: a stream that breaks mid-way was already sent with status
+200, so an availability SLO on `gateway_requests_total{code=~"5.."}` cannot see it, and only
+`gateway_upstream_errors_total{reason="mid_stream"}` can. The first drill was written to show the
+stream-completion SLO paging where the status-code SLO stays silent. **It failed**, and the
+reasons are the findings:
+
+1. **The circuit breaker decides which SLI pages, not the SLI.** After 3 breaks the circuit opens.
+   With a fallback target, traffic moves to it and one half-open trial every 30 s is cut again:
+   about 6% of answers break, the stream-completion SLI peaks at 38% on its 15 s window and stays
+   far below 14.4x on the 3 m one. Nothing pages, at any traffic level: the breaks are a fixed
+   count per cooldown, so their share falls as traffic grows. Without a fallback, the open circuit
+   answers `503`, and the _status-code_ SLO pages in 25 s on those 503s while the stream-completion
+   SLO, built for this fault, stays quiet.
+2. **Neither SLI alone counts what users saw.** The e2e stage (fake-ollama, no model) shows it
+   exactly: 6 of 10 answers were bad, the status-code SLI counted 3 (the 503s) and the
+   stream-completion SLI counted the other 3 (the breaks). The right SLI is their sum. slo-compiler
+   takes one `bad` selector, so this needs grouped SLIs (its v2).
+3. **A client hanging up tripped the breaker.** The first drill's gateway log showed `context
+canceled` counted as a `mid_stream` upstream error and a breaker failure. Three impatient
+   clients could cut a healthy backend off for 30 s. Fixed in llm-gateway with a test
+   (`TestClientHangupIsNotAnUpstreamFailure`).
+4. **Recovery outlasts the fault.** With no fallback, users kept getting 503s for up to one
+   cooldown (30 s) after the backend was fixed, until a half-open trial succeeded. The page's TTR
+   (95 s) includes it.
+5. **A neighbour's model is a fault too.** Midway through, another app on the same Mac loaded
+   `qwen2.5:7b` into the same Ollama. With no fault injected, baseline TTFT p50 went from 68 ms to
+   1.1 s and the TTFT SLO (95% within 1 s) paged. The `cold-load` drill could not get a clean
+   baseline while it ran (see Honest limits).
+
+## Quick start
+
+You need Docker, Ollama on `:11434` with the two Qwen2.5-1.5B GGUF models in
+`config/gateway.yaml`, Python 3.10+, Go, and an llm-gateway checkout next to this folder (or
+`LLM_GATEWAY_DIR`).
+
+```bash
+ci/run.sh --fast                                  # venv, lint, rule checks, replay tests
+make up                                           # toxiproxy, prometheus, alertmanager + gateway
+make drill SCENARIO=scenarios/mid-stream-cut.yaml # one drill, report in runs/<stamp>-<name>/
+make down
+make trap                                         # the SLI trap on fake-ollama, no Docker or model
+```
+
+## A scenario
+
+```yaml
+name: mid-stream-cut
+load: { rps: 1, model: chat, max_tokens: 32, workers: 2 } # streamed chat through the gateway
+baseline: 45s
+fault:
+  type: toxic # or proxy_down, latency, ollama_evict (model, every, also_load)
+  proxy: ollama
+  toxic: limit_data
+  attributes: { bytes: 1500 }
+  hold_max: 2m
+expect:
+  - alert: LLMGatewayFallbackSustained
+    fires_within: 90s
+    resolves_within: 120s
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-stream-completion }
+    fires_within: 90s
+    quiet: true # must NOT reach Alertmanager in the first 90s
+```
+
+## How it fits together
+
+```
+load (ChatLoad) ──> llm-gateway :18188 ──> proxied :21434 (Toxiproxy, Docker) ──> Ollama :11434
+                         │            └──> direct ───────────────────────────────> Ollama :11434
+                         └── /metrics <── Prometheus :29090 (drill rules) ──> Alertmanager :29093
+runner (gameday-in-a-box) polls both, injects the fault, records every API call
+```
+
+- `slo/llm-gateway.yaml`: four SLOs. Availability (5xx status codes) and stream completion
+  (`reason="mid_stream"`) are two answers to "did the user get an answer?"; TTFT (95% within 1 s)
+  and a tokens-per-second floor (95% above 10 tok/s) cover speed.
+- `config/slo/`: slo-compiler's rules and its promtool tests, verbatim. `config/rules/drill/`:
+  the same rules with windows divided by 20. `config/rules/llm-gameday.rules.yml`: the hand-written
+  fallback ticket, because a working fallback keeps every user-facing SLO green.
+- `src/llm_gameday/`: LLM faults (`toxic`, `ollama_evict`), a streaming load that counts a 200
+  without `[DONE]` as truncated, the findings collected from Prometheus after each drill, and the
+  CLI. The runner, clients, record/replay and report come from gameday-in-a-box.
+
+## CI
+
+`ci/run.sh --fast` (and the GitHub workflow) runs ruff, scenario validation, a staleness check of
+the drill rules, promtool checks and slo-compiler's promtool tests, then pytest. The replay tests
+run recordings of the real drills above through the runner on a fake clock, including the failed
+first run. The full `ci/run.sh` adds `e2e` (builds llm-gateway and fake-ollama and runs the SLI
+trap) and `drill` (one live `mid-stream-cut` with deadlines doubled). Both skip cleanly without
+Go, Docker, Ollama or the models.
+
+## Honest limits
+
+- One Mac, one Ollama shared with whatever else runs on it. Another app's 7B model moved TTFT by
+  more than any injected fault did. `cold-load` is written (evict the primary every 4 s and load a
+  second model) but has no clean measurement yet; run it on a quiet machine.
+- Drill mode is a model of production timing: 5 s polls, x20 windows. The 30 s breaker cooldown is
+  not compressed, so breaker effects look larger next to the alert windows than they would in
+  production.
+- The ticket alerts fire as a side effect of short Prometheus history (the 3d window holds only
+  minutes). The reports show them; the scenarios don't assert on them.
+- Memory pressure past the 16 GB model budget is not drilled: it can hang the whole Mac.
+- No flight-recorder traces yet: the reports link counters and the gateway log, not spans.
+
+## Layout
+
+```
+compose.yaml          toxiproxy, prometheus, alertmanager   scenarios/      the drills
+config/               gateway, prometheus, alertmanager, toxiproxy, slo/ (compiled), rules/ (drill + hand)
+slo/llm-gateway.yaml  SLO source                            src/llm_gameday/ faults, load, findings, trap, cli
+scripts/stack.sh      up/down (builds and runs the gateway) tests/          unit + replay tests, fixtures
+ci/                   run.sh, e2e.sh, drill.sh               docs/examples/  reports from real drills
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+[ROADMAP.md](ROADMAP.md) lists what is next. MIT licence.

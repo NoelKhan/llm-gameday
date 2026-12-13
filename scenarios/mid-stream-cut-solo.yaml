@@ -1,0 +1,25 @@
+name: mid-stream-cut-solo
+description: >-
+  The mid-stream-cut fault on a route with no fallback target (model chat-solo): every response
+  from the primary breaks after 1500 bytes, and an open circuit has nowhere to send traffic.
+  Measured: after three breaks the circuit opens and, with nowhere to fall back, the gateway answers
+  503 circuit_open. The status-code SLO pages on those 503s; the stream-completion SLO, built for
+  this fault, sees only the one break per cooldown and stays quiet.
+tags: [streaming, sli-choice]
+load: { rps: 1, model: chat-solo, max_tokens: 32, workers: 2 }
+baseline: 45s
+fault:
+  type: toxic
+  proxy: ollama
+  toxic: limit_data
+  attributes: { bytes: 1500 }
+  hold_max: 2m
+expect:
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-availability }
+    fires_within: 90s
+    resolves_within: 150s
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-stream-completion }
+    fires_within: 90s
+    quiet: true

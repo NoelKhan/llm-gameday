@@ -1,0 +1,22 @@
+# llm-gateway config for the drills (scripts/stack.sh starts the gateway with it).
+# `proxied` reaches the host's Ollama through Toxiproxy, so faults hit only that backend;
+# `direct` is the same Ollama without the proxy and stands in for a second replica.
+listen: 127.0.0.1:18188
+db: .data/gateway/gateway.sqlite
+backends:
+  proxied: http://127.0.0.1:21434
+  direct: http://127.0.0.1:11434
+default_ttft_timeout: 10s
+# The gateway's defaults, written out: 3 consecutive failures open a target's circuit for 30s.
+breaker: { failures: 3, cooldown: 30s }
+cache: { max_entries: 0 } # every request must reach a model
+routes:
+  # A route with a fallback, as in production.
+  - model: chat
+    targets:
+      - { backend: proxied, model: 'hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M', ttft_timeout: 8s }
+      - { backend: direct, model: 'hf.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M', ttft_timeout: 8s }
+  # The same primary with nowhere to fall back to.
+  - model: chat-solo
+    targets:
+      - { backend: proxied, model: 'hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M', ttft_timeout: 8s }

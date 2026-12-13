@@ -1,0 +1,24 @@
+name: primary-down
+description: >-
+  The primary backend refuses connections (the Toxiproxy proxy is disabled). The gateway falls
+  back to the second target before the first byte, so users still get answers. Hypothesis: no
+  SLO pages, the fallback ticket fires, and the breaker cycles open / half-open every 30s.
+tags: [fallback, breaker]
+load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
+baseline: 45s
+fault:
+  type: proxy_down
+  proxy: ollama
+  hold_max: 2m
+expect:
+  - alert: LLMGatewayFallbackSustained
+    fires_within: 90s
+    resolves_within: 120s
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-availability }
+    fires_within: 90s
+    quiet: true
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-stream-completion }
+    fires_within: 90s
+    quiet: true
