@@ -33,12 +33,7 @@ if [ -z "$BASE_PY" ]; then
     if command -v "$c" >/dev/null 2>&1; then BASE_PY=$c; break; fi
   done
 fi
-# The drill engine: the sibling folder in Self-made, else the public repository.
-GAMEDAY_SRC="${GAMEDAY_SRC:-}"
-if [ -z "$GAMEDAY_SRC" ]; then
-  if [ -f "$ROOT/../gameday-in-a-box/pyproject.toml" ]; then GAMEDAY_SRC="-e $ROOT/../gameday-in-a-box"
-  else GAMEDAY_SRC="gameday-in-a-box @ git+https://github.com/NoelKhan/gameday-in-a-box@main"; fi
-fi
+GAMEDAY_GIT_URL="git+https://github.com/NoelKhan/gameday-in-a-box@main"
 export PYTHONPYCACHEPREFIX="$ROOT/.data/pycache"
 export PIP_CACHE_DIR="$ROOT/.data/pip-cache"
 RESULTS=()
@@ -55,6 +50,26 @@ find_promtool() {
   [ -x "$(dirname "$common")/.local-ci/tools/bin/promtool" ] && echo "$(dirname "$common")/.local-ci/tools/bin/promtool"
 }
 
+# The drill engine, from the same commit when this folder lives in Self-made: the sibling folder
+# if it is checked out, else extracted from git (local-ci's gate checks out one project only).
+# A standalone copy (the public repository) installs it from GitHub.
+install_gameday() {
+  if [ -n "${GAMEDAY_SRC:-}" ]; then
+    "$PY" -m pip install -q "$GAMEDAY_SRC"
+  elif [ -f "$ROOT/../gameday-in-a-box/pyproject.toml" ]; then
+    "$PY" -m pip install -q -e "$ROOT/../gameday-in-a-box"
+  elif git -C "$ROOT" cat-file -e HEAD:gameday-in-a-box/pyproject.toml 2>/dev/null; then
+    local dep="$ROOT/.data/deps/gameday-in-a-box"
+    rm -rf "$dep" && mkdir -p "$dep"
+    git -C "$(git -C "$ROOT" rev-parse --show-toplevel)" archive --format=tar HEAD:gameday-in-a-box \
+      | tar -x -C "$dep" || return 1
+    echo "gameday-in-a-box extracted from $(git -C "$ROOT" rev-parse --short HEAD)"
+    "$PY" -m pip install -q "$dep"
+  else
+    "$PY" -m pip install -q "gameday-in-a-box @ $GAMEDAY_GIT_URL"
+  fi
+}
+
 stage_preflight() {
   if [ ! -x "$PY" ]; then
     echo "creating .venv from $BASE_PY"
@@ -63,8 +78,7 @@ stage_preflight() {
   fi
   "$PY" -c 'import sys; assert sys.version_info >= (3, 10), sys.version; print(sys.version)' || return 1
   if ! "$PY" -c 'import gameday, llm_gameday, pytest, yaml' 2>/dev/null || [ ! -x "$ROOT/.venv/bin/ruff" ]; then
-    # shellcheck disable=SC2086  # GAMEDAY_SRC may be "-e PATH"
-    "$PY" -m pip install -q $GAMEDAY_SRC || return 1
+    install_gameday || return 1
     "$PY" -m pip install -q -e "${ROOT}[dev]" || return 1
   fi
 }
