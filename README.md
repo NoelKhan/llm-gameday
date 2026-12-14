@@ -22,7 +22,7 @@ second. Full reports: [docs/examples/](docs/examples/).
 | `mid-stream-cut-solo` | the same, on a route with no fallback       | status-code SLO, on the breaker's 503s | 3 answers cut, then 97% `503 circuit_open`  | `SLOErrorBudgetBurnPage` availability 25s / 95s |
 | `primary-down`        | primary refuses connections                 | no page, by design                     | every answer, from the fallback target      | `LLMGatewayFallbackSustained` 40s / 60s         |
 | `cold-load`           | primary evicted every 4 s for 2 min         | **no page** (TTFT SLO too)             | every answer; TTFT p95 498 → 601 ms         | none                                            |
-| `cold-load-7b`        | 7B primary evicted every 8 s for 2 min      | **no page** (TTFT SLO too)             | every answer; TTFT p95 185 ms → 4.5 s       | none                                            |
+| `cold-load-7b`        | 7B primary evicted every 8 s                | **no page** (TTFT SLO too)             | every answer; TTFT p95 0.2 s → 1.1-4.5 s    | `LLMGatewayTTFTHigh` 53s / 55s                  |
 
 The question going in was the SLI trap: a stream that breaks mid-way was already sent with status
 200, so an availability SLO on `gateway_requests_total{code=~"5.."}` cannot see it, and only
@@ -66,6 +66,15 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
    bad share is 1 / (requests per eviction), so more traffic hides it, the same shape as the
    breaker's one trial per cooldown in finding 1. A ratio SLO with a 95% target pages only if
    almost every request is cold; a TTFT p95 panel shows this fault at once.
+
+   So llm-gameday adds a hand-written ticket next to the SLO, `LLMGatewayTTFTHigh`: TTFT p95 per
+   target over the last minute above the SLO's own 1 s threshold, for 30 s. It means "more than 5%
+   of requests are missing the target right now", whatever the budget says. On the rerun it fired
+   in 53 s and cleared 55 s after the fault, with both pages quiet. Its first version used 2 s,
+   taken from the 4.5 s run, and missed the next run, where reloads took 1-2 s (p95 1.1 s); that
+   run is a failing replay test too. promtool tests pin both shapes and keep one cold start in
+   thirty quiet.
+
 8. **Two requests in flight on a 7B break a 1 s TTFT SLO with no fault at all.** The first 7B
    attempt ran two requests at once. Ollama served them one at a time, half of them queued for
    about a second, and the TTFT page fired 25 s into the baseline. The drill aborted as a false

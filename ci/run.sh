@@ -94,6 +94,7 @@ stage_static() {
     "$promtool" check config --syntax-only config/prometheus.yml || return 1
     # slo-compiler's generated tests: every alert fires on its scenario and stays quiet otherwise
     (cd config/slo/tests && "$promtool" test rules ./*.test.yml) || return 1
+    (cd config/rules/tests && "$promtool" test rules ./*.test.yml) || return 1
   else
     echo "promtool not found; rule checks skipped"
   fi

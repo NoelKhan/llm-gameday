@@ -1,0 +1,91 @@
+# promtool tests for the hand-written rules (config/rules/llm-gameday.rules.yml).
+rule_files:
+  - ../llm-gameday.rules.yml
+evaluation_interval: 15s
+tests:
+  # cold-load-7b: one request in four pays a ~3 s reload. The ratio SLO stays below a page; this fires.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="0.25"}'
+        values: '0+6x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="1"}'
+        values: '0+6x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="2"}'
+        values: '0+6x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="4"}'
+        values: '0+8x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="+Inf"}'
+        values: '0+8x16'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: LLMGatewayTTFTHigh
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LLMGatewayTTFTHigh
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              service: llm-gateway
+              team: llm-platform
+              target: proxied/qwen2.5:7b
+            exp_annotations:
+              summary: 'llm-gateway TTFT p95 over 1 s on proxied/qwen2.5:7b'
+              description: >-
+                The slowest 5% of streamed responses on proxied/qwen2.5:7b waited more than 1 s
+                for their first token over the last minute. Often a model being evicted and
+                reloaded (another app asking Ollama for a different model) or requests queueing
+                on one slot.
+
+  # A run where 7B reloads took 1-2 s: still one request in four over the SLO threshold. Fires.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="0.25"}'
+        values: '0+6x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="1"}'
+        values: '0+6x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="2"}'
+        values: '0+8x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/qwen2.5:7b",le="+Inf"}'
+        values: '0+8x16'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LLMGatewayTTFTHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, service: llm-gateway, team: llm-platform, target: proxied/qwen2.5:7b }
+            exp_annotations:
+              summary: 'llm-gateway TTFT p95 over 1 s on proxied/qwen2.5:7b'
+              description: >-
+                The slowest 5% of streamed responses on proxied/qwen2.5:7b waited more than 1 s
+                for their first token over the last minute. Often a model being evicted and
+                reloaded (another app asking Ollama for a different model) or requests queueing
+                on one slot.
+
+  # cold-load with the 1.5B: reloads take ~0.5 s, so the tail stays under 1 s. Quiet.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/small",le="0.25"}'
+        values: '0+5x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/small",le="0.5"}'
+        values: '0+6x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/small",le="1"}'
+        values: '0+8x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/small",le="+Inf"}'
+        values: '0+8x16'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LLMGatewayTTFTHigh
+        exp_alerts: []
+
+  # One slow request in thirty (a single cold start now and then) stays under p95. Quiet.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/busy",le="0.25"}'
+        values: '0+29x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/busy",le="4"}'
+        values: '0+30x16'
+      - series: 'gateway_ttft_seconds_bucket{job="llm-gateway",target="proxied/busy",le="+Inf"}'
+        values: '0+30x16'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LLMGatewayTTFTHigh
+        exp_alerts: []

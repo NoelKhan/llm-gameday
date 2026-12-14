@@ -125,13 +125,36 @@ def test_cold_load_with_a_small_model_does_not_page():
     assert 0.2 < llm["sli_peak"]["llm-gateway-ttft"] < 0.72
 
 
+COLD_LOAD_7B_FIRST_EXPECT = [
+    {
+        "alert": "SLOErrorBudgetBurnPage",
+        "labels": {"slo": "llm-gateway-ttft"},
+        "fires_within": "90s",
+        "resolves_within": "150s",
+    },
+    {
+        "alert": "SLOErrorBudgetBurnPage",
+        "labels": {"slo": "llm-gateway-availability"},
+        "fires_within": "90s",
+        "quiet": True,
+    },
+]
+
+
+def cold_load_7b_as_first_written(**load):
+    doc = yaml.safe_load((SCENARIOS / "cold-load-7b.yaml").read_text())
+    doc["expect"] = COLD_LOAD_7B_FIRST_EXPECT
+    if load:
+        doc["load"] = load
+    return scen.parse(doc).base
+
+
 def test_cold_load_7b_costs_one_slow_request_per_eviction():
     """Hypothesis: a 7B reload (~3 s) pages the TTFT SLO. Each eviction made exactly one request
     slow; the next ones found the model warm. Client TTFT p95 went from 185 ms to 4.5 s, but at 4
     requests per 8 s eviction the slow share peaked at 50% on the 15 s window, short of the 72% a
     page needs. The bad share is 1 / (requests per eviction), so more traffic hides it."""
-    s = scen.load(SCENARIOS / "cold-load-7b.yaml").base
-    r, llm = replay("cold-load-7b-first-run.jsonl", s)
+    r, llm = replay("cold-load-7b-first-run.jsonl", cold_load_7b_as_first_written())
     assert r.verdict == "fail"
     ttft, availability = r.outcomes
     assert ttft.notified_at is None and "never fired within 90s" in ttft.reason
@@ -144,8 +167,31 @@ def test_two_requests_in_flight_on_a_7b_page_without_a_fault():
     """The first 7B attempt ran two requests at once. Ollama served them one at a time, so half the
     requests queued for about a second and the TTFT page fired 25 s into the baseline, before any
     fault. The drill aborted as a false positive."""
-    doc = yaml.safe_load((SCENARIOS / "cold-load-7b.yaml").read_text())
-    doc["load"] = {"rps": 1, "model": "chat-7b", "max_tokens": 16, "workers": 2}
-    r, _ = replay("cold-load-7b-queued-baseline.jsonl", scen.parse(doc).base)
+    s = cold_load_7b_as_first_written(rps=1, model="chat-7b", max_tokens=16, workers=2)
+    r, _ = replay("cold-load-7b-queued-baseline.jsonl", s)
     assert r.verdict == "aborted"
     assert "before any fault" in r.reason
+
+
+def test_cold_load_7b_ticket_at_2s_missed_faster_reloads():
+    """The TTFT p95 ticket was first written with a 2 s threshold, from the run above. On the next
+    run the 7B reloaded in 1-2 s: client TTFT p95 was 1.1 s, the ticket never fired, and only the
+    SLO's slow ticket woke up. The threshold became the SLO's own 1 s."""
+    r, _ = replay("cold-load-7b-ticket-at-2s.jsonl", scen.load(SCENARIOS / "cold-load-7b.yaml").base)
+    assert r.verdict == "fail"
+    ticket, ttft_page, availability = r.outcomes
+    assert ticket.notified_at is None and "never fired within 90s" in ticket.reason
+    assert ttft_page.passed and availability.passed
+
+
+def test_cold_load_7b_fires_the_ttft_p95_ticket_and_pages_nothing():
+    """One slow request per eviction (12 evictions, 12 requests over 1 s) puts TTFT p95 over the
+    SLO's 1 s threshold while the ratio SLO stays below a page. The p95 ticket catches it."""
+    s = scen.load(SCENARIOS / "cold-load-7b.yaml").base
+    r, llm = replay("cold-load-7b-pass.jsonl", s)
+    assert r.verdict == "pass", r.reason
+    ticket, ttft_page, availability = r.outcomes
+    assert ticket.ttd == pytest.approx(53, abs=5.5) and ticket.ttr == pytest.approx(55, abs=5.5)
+    assert ttft_page.passed and ttft_page.ttd is None
+    assert availability.passed and availability.ttd is None
+    assert set(llm["requests_by_code"]) == {"200"}
