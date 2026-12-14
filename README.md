@@ -76,8 +76,9 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
 ## Quick start
 
 You need Docker, Ollama on `:11434` with the two Qwen2.5-1.5B GGUF models in
-`config/gateway.yaml` (plus `qwen2.5:7b` and `mistral:7b-instruct` for `cold-load-7b`), Python 3.10+, Go, and an llm-gateway checkout next to this folder (or
-`LLM_GATEWAY_DIR`).
+`config/gateway.yaml` (plus `qwen2.5:7b` and `mistral:7b-instruct` for `cold-load-7b`), Python 3.10+, Go, and an [llm-gateway](https://github.com/NoelKhan/llm-gateway) checkout next to this
+folder (`git clone https://github.com/NoelKhan/llm-gateway ../llm-gateway`) or `LLM_GATEWAY_DIR`
+pointing at one. The replay tests (`ci/run.sh --fast`) need none of that.
 
 ```bash
 ci/run.sh --fast                                  # venv, lint, rule checks, replay tests
