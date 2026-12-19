@@ -30,6 +30,8 @@ def test_llm_scenario_defaults_and_checks():
         scen.parse({**doc, "fault": {"type": "toxic", "proxy": "ollama"}})
     with pytest.raises(ScenarioError, match="needs model"):
         scen.parse({**doc, "fault": {"type": "ollama_evict"}})
+    with pytest.raises(ScenarioError, match="toxicity"):
+        scen.parse({**doc, "fault": {**doc["fault"], "toxicity": 1.5}})
 
 
 class Recorder:
@@ -55,6 +57,15 @@ def test_toxic_adds_and_removes_the_named_toxic():
         ("DELETE", "proxies/ollama/toxics/llm-gameday"),
     ]
     assert t.calls[1][3]["attributes"] == {"bytes": 1500} and t.calls[1][3]["stream"] == "downstream"
+    assert t.calls[1][3]["toxicity"] == 1.0
+
+
+def test_toxic_on_a_share_of_connections():
+    t = Recorder()
+    inj = Toxic(Toxiproxy(t, "http://tp"), "ollama", "limit_data", {"bytes": 1500}, toxicity=0.3)
+    assert inj.describe.endswith("on 30% of connections")
+    inj.inject(0)
+    assert t.calls[1][3]["toxicity"] == 0.3
 
 
 def test_ollama_evict_repeats_on_its_clock_and_cleans_up():

@@ -1,7 +1,8 @@
 """LLM fault injectors, on top of gameday-in-a-box's (latency, proxy_down, crash_loop).
 
 - toxic: any Toxiproxy toxic on a proxy, e.g. `limit_data` to cut every response after N bytes,
-  which is a stream that breaks after its first byte.
+  which is a stream that breaks after its first byte. `toxicity` (0-1, default 1) applies it to
+  that share of connections only, for intermittent faults.
 - ollama_evict: unload a model from Ollama (keep_alive 0) every few seconds, optionally loading a
   second model in between, so requests pay a cold load. Calls go through the transport, so they
   are recorded and replayed like every other API call.
@@ -19,14 +20,26 @@ TOXIC_NAME = "llm-gameday"
 
 
 class Toxic(gfaults.Injector):
-    def __init__(self, tp: Toxiproxy, proxy: str, toxic: str, attributes: dict, stream: str = "downstream"):
+    def __init__(
+        self,
+        tp: Toxiproxy,
+        proxy: str,
+        toxic: str,
+        attributes: dict,
+        stream: str = "downstream",
+        toxicity: float = 1.0,
+    ):
         self.tp, self.proxy, self.toxic, self.attributes, self.stream = tp, proxy, toxic, dict(attributes), stream
+        self.toxicity = float(toxicity)
         attrs = ", ".join(f"{k}={v}" for k, v in sorted(self.attributes.items()))
-        self.describe = f"toxiproxy {toxic} ({attrs}) on proxy {proxy}, {stream}"
+        share = "" if self.toxicity >= 1 else f" on {self.toxicity:.0%} of connections"
+        self.describe = f"toxiproxy {toxic} ({attrs}) on proxy {proxy}, {stream}{share}"
 
     def inject(self, now):
         self.tp.remove_toxic(self.proxy, TOXIC_NAME)  # leftovers from an aborted run
-        self.tp.add_toxic(self.proxy, TOXIC_NAME, self.toxic, self.attributes, stream=self.stream)
+        self.tp.add_toxic(
+            self.proxy, TOXIC_NAME, self.toxic, self.attributes, stream=self.stream, toxicity=self.toxicity
+        )
 
     def recover(self, now):
         self.tp.remove_toxic(self.proxy, TOXIC_NAME)
@@ -97,7 +110,9 @@ def _seconds(v) -> float:
 def build(fault: Fault, tp: Toxiproxy, docker: Docker, ollama: Ollama, log: gfaults.Log) -> gfaults.Injector:
     p = fault.params
     if fault.type == "toxic":
-        return Toxic(tp, p["proxy"], p["toxic"], p.get("attributes", {}), p.get("stream", "downstream"))
+        return Toxic(
+            tp, p["proxy"], p["toxic"], p.get("attributes", {}), p.get("stream", "downstream"), p.get("toxicity", 1.0)
+        )
     if fault.type == "ollama_evict":
         return OllamaEvict(ollama, p["model"], _seconds(p.get("every", "5s")), p.get("also_load"), log)
     return gfaults.build(fault, tp, docker, log)

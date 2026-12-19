@@ -39,6 +39,8 @@ def parse(doc: dict, source: str = "") -> LLMScenario:
     p = base.fault.params
     if base.fault.type == "toxic" and ("proxy" not in p or "toxic" not in p):
         raise scen.ScenarioError("fault toxic needs proxy and toxic (a Toxiproxy toxic type)")
+    if base.fault.type == "toxic" and not 0 < float(p.get("toxicity", 1.0)) <= 1:
+        raise scen.ScenarioError("fault toxic: toxicity must be in (0, 1]")
     if base.fault.type == "ollama_evict" and "model" not in p:
         raise scen.ScenarioError("fault ollama_evict needs model")
     spec = ChatLoadSpec(

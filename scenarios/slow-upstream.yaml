@@ -1,0 +1,24 @@
+name: slow-upstream
+description: >-
+  Every response from Ollama reaches the gateway 2 s late, as when the model host sits behind a
+  congested or far-away link. The route's ttft_timeout is 8 s, so a 2 s delay never triggers the
+  fallback: the gateway waits and every stream starts late. Hypothesis: the TTFT SLO (95% of
+  streams start within 1 s) pages; status codes stay clean.
+tags: [ttft, latency]
+load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
+baseline: 45s
+fault:
+  type: toxic
+  proxy: ollama
+  toxic: latency
+  attributes: { latency: 2000 }
+  hold_max: 2m
+expect:
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-ttft }
+    fires_within: 90s
+    resolves_within: 150s
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-availability }
+    fires_within: 90s
+    quiet: true

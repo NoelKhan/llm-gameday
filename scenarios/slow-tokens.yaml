@@ -1,0 +1,26 @@
+name: slow-tokens
+description: >-
+  Tokens reach the gateway at about 7 per second instead of ~100: Toxiproxy caps the Ollama link
+  at 2 kB/s, and each streamed token is about 270 bytes. This reproduces the symptom of a model
+  that fell back to CPU or shares the GPU with a heavier job (slow generation after a normal
+  first token) at the network layer, so the drill is repeatable. Nothing fails and nothing times
+  out. Hypothesis: the tokens-per-second SLO (95% of streams above 10 tok/s) pages; status codes
+  stay clean.
+tags: [throughput, tokens-per-second]
+load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
+baseline: 45s
+fault:
+  type: toxic
+  proxy: ollama
+  toxic: bandwidth
+  attributes: { rate: 2 }
+  hold_max: 2m
+expect:
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-tokens-per-second }
+    fires_within: 90s
+    resolves_within: 150s
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-availability }
+    fires_within: 90s
+    quiet: true
