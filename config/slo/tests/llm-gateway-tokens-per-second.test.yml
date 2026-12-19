@@ -7,7 +7,7 @@ tests:
   interval: 1m
   input_series:
   - series: gateway_tokens_per_second_bucket{job="llm-gateway",le="10.0"}
-    values: 0 25000+25000x359
+    values: 0 5000+5000x359
   - series: gateway_tokens_per_second_count{job="llm-gateway"}
     values: 0 1000000+1000000x359
   alert_rule_test:
@@ -34,19 +34,19 @@ tests:
     eval_time: 10m
     exp_samples:
     - labels: slo:objective:ratio{service="llm-gateway",slo="llm-gateway-tokens-per-second",team="llm-platform"}
-      value: 0.95
-- name: 'llm-gateway-tokens-per-second: full outage pages within 47m'
+      value: 0.99
+- name: 'llm-gateway-tokens-per-second: full outage pages within 13m'
   interval: 1m
   input_series:
   - series: gateway_tokens_per_second_bucket{job="llm-gateway",le="10.0"}
-    values: 0 25000+25000x59 2500000+1000000x51
+    values: 0 5000+5000x59 1300000+1000000x17
   - series: gateway_tokens_per_second_count{job="llm-gateway"}
-    values: 0 1000000+1000000x59 61000000+1000000x51
+    values: 0 1000000+1000000x59 61000000+1000000x17
   alert_rule_test:
   - eval_time: 59m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
-  - eval_time: 107m
+  - eval_time: 73m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts:
     - exp_labels:
@@ -56,12 +56,13 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-tokens-per-second is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/tokens-per-second.md
 - name: 'llm-gateway-tokens-per-second: 20x burn pages through the 1h/5m pair and clears 6m after recovery'
   interval: 1m
   input_series:
   - series: gateway_tokens_per_second_bucket{job="llm-gateway",le="10.0"}
-    values: 0 25000+25000x359 10000000+1000000x59 69025000+25000x9
+    values: 0 5000+5000x359 2000000+200000x59 13805000+5000x9
   - series: gateway_tokens_per_second_count{job="llm-gateway"}
     values: 0 1000000+1000000x359 361000000+1000000x59 421000000+1000000x9
   alert_rule_test:
@@ -78,7 +79,8 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-tokens-per-second is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/tokens-per-second.md
   - eval_time: 426m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
@@ -86,7 +88,7 @@ tests:
   interval: 1m
   input_series:
   - series: gateway_tokens_per_second_bucket{job="llm-gateway",le="10.0"}
-    values: 0 25000+25000x359 9400000+400000x284
+    values: 0 5000+5000x359 1880000+80000x284
   - series: gateway_tokens_per_second_count{job="llm-gateway"}
     values: 0 1000000+1000000x359 361000000+1000000x284
   alert_rule_test:
@@ -103,12 +105,13 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-tokens-per-second is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/tokens-per-second.md
 - name: 'llm-gateway-tokens-per-second: slow burn (4x budget) tickets through the 3d/6h pair and never pages'
   interval: 1m
   input_series:
   - series: gateway_tokens_per_second_bucket{job="llm-gateway",le="10.0"}
-    values: 0 25000+25000x4319 108200000+200000x724
+    values: 0 5000+5000x4319 21640000+40000x724
   - series: gateway_tokens_per_second_count{job="llm-gateway"}
     values: 0 1000000+1000000x4319 4321000000+1000000x724
   alert_rule_test:
@@ -131,7 +134,8 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-tokens-per-second is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/tokens-per-second.md
   - eval_time: 84h
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
@@ -139,7 +143,7 @@ tests:
   interval: 1m
   input_series:
   - series: gateway_tokens_per_second_bucket{job="llm-gateway",le="10.0"}
-    values: 0 250000+250000x2879 720200000+200000x1449 1010025000+25000x79
+    values: 0 50000+50000x2879 144040000+40000x1449 202005000+5000x79
   - series: gateway_tokens_per_second_count{job="llm-gateway"}
     values: 0 10000000+10000000x2879 28801000000+1000000x1449 30251000000+1000000x79
   alert_rule_test:
@@ -156,7 +160,8 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-tokens-per-second is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/tokens-per-second.md
   - eval_time: 4330m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []

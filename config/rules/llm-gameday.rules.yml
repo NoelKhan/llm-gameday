@@ -17,8 +17,8 @@ groups:
             More than one fallback every 20 seconds for the last minute. Users still get answers
             from the next target, but a backend is down or its circuit is open.
 
-  # Cold loads cost one slow request per eviction, so a ratio SLO with a 95% target never sees
-  # them (the cold-load drills). This watches the tail directly, per target: p95 over the SLO's
+  # Cold loads cost one slow request per eviction, so unless evictions are frequent the bad share
+  # stays under the TTFT SLO's page threshold (the cold-load drills). This watches the tail directly, per target: p95 over the SLO's
   # own 1 s threshold means more than 5% of the last minute missed it, whatever the budget says.
   # A 2 s threshold missed a run where 7B reloads took 1-2 s.
   - name: llm-gameday:llm-gateway:latency

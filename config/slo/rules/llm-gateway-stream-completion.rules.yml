@@ -118,6 +118,7 @@ groups:
     annotations:
       summary: 'llm-gateway: llm-gateway-stream-completion is burning its error budget too fast'
       description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+      runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
   - alert: SLOErrorBudgetBurnTicket
     expr: |-
       (
@@ -140,3 +141,4 @@ groups:
     annotations:
       summary: 'llm-gateway: llm-gateway-stream-completion is burning its error budget too fast'
       description: SLO 99% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+      runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md

@@ -4,6 +4,8 @@
 #   - llm-gateway-availability counts 5xx status codes, the usual HTTP SLI;
 #   - llm-gateway-stream-completion counts streams that broke after the first byte.
 # A stream that breaks mid-way was already sent with status 200, so only the second sees it.
+# ttft and tokens-per-second were 95% until the slow-upstream drill: a 14.4x page on a 95% target
+# needs a 72% bad ratio over 1 h, so even a total breach took ~43 min to page. At 99% it is ~9 min.
 apiVersion: openslo/v1
 kind: SLO
 metadata:
@@ -27,6 +29,7 @@ spec:
   alerting:
     pageFor: 2m
     ticketFor: 15m
+    runbookUrl: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/availability.md
 ---
 apiVersion: openslo/v1
 kind: SLO
@@ -53,6 +56,7 @@ spec:
   alerting:
     pageFor: 2m
     ticketFor: 15m
+    runbookUrl: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
 ---
 apiVersion: openslo/v1
 kind: SLO
@@ -63,13 +67,13 @@ metadata:
     team: llm-platform
 spec:
   service: llm-gateway
-  description: Share of streamed responses whose first token arrives within 1 s (TTFT p95 under 1 s).
+  description: Share of streamed responses whose first token arrives within 1 s (TTFT p99 under 1 s).
   timeWindow:
     - duration: 30d
       isRolling: true
   objectives:
-    - displayName: 95% of streams start within 1 s
-      target: 0.95
+    - displayName: 99% of streams start within 1 s
+      target: 0.99
   indicator:
     latencyMetric:
       histogram: gateway_ttft_seconds
@@ -78,6 +82,7 @@ spec:
   alerting:
     pageFor: 2m
     ticketFor: 15m
+    runbookUrl: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/ttft.md
 ---
 apiVersion: openslo/v1
 kind: SLO
@@ -93,8 +98,8 @@ spec:
     - duration: 30d
       isRolling: true
   objectives:
-    - displayName: 95% of streams above 10 tok/s
-      target: 0.95
+    - displayName: 99% of streams above 10 tok/s
+      target: 0.99
   indicator:
     ratioMetric:
       bad: gateway_tokens_per_second_bucket{job="llm-gateway",le="10.0"}
@@ -102,3 +107,4 @@ spec:
   alerting:
     pageFor: 2m
     ticketFor: 15m
+    runbookUrl: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/tokens-per-second.md

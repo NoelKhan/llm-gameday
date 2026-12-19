@@ -77,19 +77,19 @@ groups:
 - name: slo-compiler:llm-gateway-tokens-per-second:meta
   rules:
   - record: slo:objective:ratio
-    expr: vector(0.95)
+    expr: vector(0.99)
     labels:
       slo: llm-gateway-tokens-per-second
       service: llm-gateway
       team: llm-platform
   - record: slo:error_budget:ratio
-    expr: vector(0.05)
+    expr: vector(0.01)
     labels:
       slo: llm-gateway-tokens-per-second
       service: llm-gateway
       team: llm-platform
   - record: slo:error_budget_remaining:ratio
-    expr: 1 - (slo:sli_error:ratio_rate30d{slo="llm-gateway-tokens-per-second"} / 0.05)
+    expr: 1 - (slo:sli_error:ratio_rate30d{slo="llm-gateway-tokens-per-second"} / 0.01)
     labels:
       slo: llm-gateway-tokens-per-second
       service: llm-gateway
@@ -99,15 +99,15 @@ groups:
   - alert: SLOErrorBudgetBurnPage
     expr: |-
       (
-        slo:sli_error:ratio_rate1h{slo="llm-gateway-tokens-per-second"} > 0.72
+        slo:sli_error:ratio_rate1h{slo="llm-gateway-tokens-per-second"} > 0.144
         and
-        slo:sli_error:ratio_rate5m{slo="llm-gateway-tokens-per-second"} > 0.72
+        slo:sli_error:ratio_rate5m{slo="llm-gateway-tokens-per-second"} > 0.144
       )
       or
       (
-        slo:sli_error:ratio_rate6h{slo="llm-gateway-tokens-per-second"} > 0.3
+        slo:sli_error:ratio_rate6h{slo="llm-gateway-tokens-per-second"} > 0.06
         and
-        slo:sli_error:ratio_rate30m{slo="llm-gateway-tokens-per-second"} > 0.3
+        slo:sli_error:ratio_rate30m{slo="llm-gateway-tokens-per-second"} > 0.06
       )
     for: 2m
     labels:
@@ -117,19 +117,20 @@ groups:
       team: llm-platform
     annotations:
       summary: 'llm-gateway: llm-gateway-tokens-per-second is burning its error budget too fast'
-      description: SLO 95% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+      description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+      runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/tokens-per-second.md
   - alert: SLOErrorBudgetBurnTicket
     expr: |-
       (
-        slo:sli_error:ratio_rate1d{slo="llm-gateway-tokens-per-second"} > 0.15
+        slo:sli_error:ratio_rate1d{slo="llm-gateway-tokens-per-second"} > 0.03
         and
-        slo:sli_error:ratio_rate2h{slo="llm-gateway-tokens-per-second"} > 0.15
+        slo:sli_error:ratio_rate2h{slo="llm-gateway-tokens-per-second"} > 0.03
       )
       or
       (
-        slo:sli_error:ratio_rate3d{slo="llm-gateway-tokens-per-second"} > 0.05
+        slo:sli_error:ratio_rate3d{slo="llm-gateway-tokens-per-second"} > 0.01
         and
-        slo:sli_error:ratio_rate6h{slo="llm-gateway-tokens-per-second"} > 0.05
+        slo:sli_error:ratio_rate6h{slo="llm-gateway-tokens-per-second"} > 0.01
       )
     for: 15m
     labels:
@@ -139,4 +140,5 @@ groups:
       team: llm-platform
     annotations:
       summary: 'llm-gateway: llm-gateway-tokens-per-second is burning its error budget too fast'
-      description: SLO 95% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+      description: SLO 99% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+      runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/tokens-per-second.md

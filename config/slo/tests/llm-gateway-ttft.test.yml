@@ -7,7 +7,7 @@ tests:
   interval: 1m
   input_series:
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="1.0"}
-    values: 0 975000+975000x359
+    values: 0 995000+995000x359
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="+Inf"}
     values: 0 1000000+1000000x359
   - series: gateway_ttft_seconds_count{job="llm-gateway"}
@@ -36,21 +36,21 @@ tests:
     eval_time: 10m
     exp_samples:
     - labels: slo:objective:ratio{service="llm-gateway",slo="llm-gateway-ttft",team="llm-platform"}
-      value: 0.95
-- name: 'llm-gateway-ttft: full outage pages within 47m'
+      value: 0.99
+- name: 'llm-gateway-ttft: full outage pages within 13m'
   interval: 1m
   input_series:
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="1.0"}
-    values: 0 975000+975000x59 58500000+0x51
+    values: 0 995000+995000x59 59700000+0x17
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="+Inf"}
-    values: 0 1000000+1000000x59 61000000+1000000x51
+    values: 0 1000000+1000000x59 61000000+1000000x17
   - series: gateway_ttft_seconds_count{job="llm-gateway"}
-    values: 0 1000000+1000000x59 61000000+1000000x51
+    values: 0 1000000+1000000x59 61000000+1000000x17
   alert_rule_test:
   - eval_time: 59m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
-  - eval_time: 107m
+  - eval_time: 73m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts:
     - exp_labels:
@@ -60,12 +60,13 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-ttft is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/ttft.md
 - name: 'llm-gateway-ttft: 20x burn pages through the 1h/5m pair and clears 6m after recovery'
   interval: 1m
   input_series:
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="1.0"}
-    values: 0 975000+975000x359 351000000+0x59 351975000+975000x9
+    values: 0 995000+995000x359 359000000+800000x59 407195000+995000x9
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="+Inf"}
     values: 0 1000000+1000000x359 361000000+1000000x59 421000000+1000000x9
   - series: gateway_ttft_seconds_count{job="llm-gateway"}
@@ -84,7 +85,8 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-ttft is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/ttft.md
   - eval_time: 426m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
@@ -92,7 +94,7 @@ tests:
   interval: 1m
   input_series:
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="1.0"}
-    values: 0 975000+975000x359 351600000+600000x284
+    values: 0 995000+995000x359 359120000+920000x284
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="+Inf"}
     values: 0 1000000+1000000x359 361000000+1000000x284
   - series: gateway_ttft_seconds_count{job="llm-gateway"}
@@ -111,12 +113,13 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-ttft is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/ttft.md
 - name: 'llm-gateway-ttft: slow burn (4x budget) tickets through the 3d/6h pair and never pages'
   interval: 1m
   input_series:
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="1.0"}
-    values: 0 975000+975000x4319 4212800000+800000x724
+    values: 0 995000+995000x4319 4299360000+960000x724
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="+Inf"}
     values: 0 1000000+1000000x4319 4321000000+1000000x724
   - series: gateway_ttft_seconds_count{job="llm-gateway"}
@@ -141,7 +144,8 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-ttft is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/ttft.md
   - eval_time: 84h
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
@@ -149,7 +153,7 @@ tests:
   interval: 1m
   input_series:
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="1.0"}
-    values: 0 9750000+9750000x2879 28080800000+800000x1449 29240975000+975000x79
+    values: 0 9950000+9950000x2879 28656960000+960000x1449 30048995000+995000x79
   - series: gateway_ttft_seconds_bucket{job="llm-gateway",le="+Inf"}
     values: 0 10000000+10000000x2879 28801000000+1000000x1449 30251000000+1000000x79
   - series: gateway_ttft_seconds_count{job="llm-gateway"}
@@ -168,7 +172,8 @@ tests:
         team: llm-platform
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-ttft is burning its error budget too fast'
-        description: SLO 95% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        description: SLO 99% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/ttft.md
   - eval_time: 4330m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []

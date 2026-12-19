@@ -10,7 +10,9 @@ description: >-
   (the first attempt paged in its baseline).
 tags: [ollama, ttft, cold-load]
 load: { rps: 0.5, model: chat-7b, max_tokens: 16, workers: 1 }
-baseline: 45s
+# 19 min of warm history at drill scale (x20) covers the 6 h window (18 min), so the burn-rate
+# windows hold a full history when the fault starts, as in production.
+baseline: 19m
 fault:
   type: ollama_evict
   model: 'qwen2.5:7b'

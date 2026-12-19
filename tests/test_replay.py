@@ -4,6 +4,8 @@ The recordings pin the Prometheus, Alertmanager, Toxiproxy and Ollama API shapes
 drills measured. The first run is kept as it failed: it is the hypothesis the drills disproved.
 """
 
+import dataclasses
+
 import pytest
 import yaml
 from conftest import FIXTURES, SCENARIOS
@@ -14,6 +16,12 @@ from gameday.transport import FakeClock, ReplayTransport
 from llm_gameday import findings
 from llm_gameday import scenarios as scen
 from llm_gameday.faults import Ollama, build
+
+
+def as_recorded(name: str, baseline: float = 45):
+    """A shipped scenario as it was when its fixture was recorded: the 2026-12-13 runs used a 45 s
+    baseline on a fresh stack; the scenarios now warm up for 19 min first."""
+    return dataclasses.replace(scen.load(SCENARIOS / f"{name}.yaml").base, baseline=baseline)
 
 
 def replay(fixture: str, scenario):
@@ -99,7 +107,7 @@ def test_mid_stream_cut_with_fallback_pages_nothing():
 def test_mid_stream_cut_without_fallback_pages_on_the_breakers_503s():
     """The same cut with nowhere to fall back. The status-code SLO pages, but on the 503s the open
     circuit returns, not on the breaks; the stream-completion SLO stays quiet."""
-    s = scen.load(SCENARIOS / "mid-stream-cut-solo.yaml").base
+    s = as_recorded("mid-stream-cut-solo")
     r, llm = replay("mid-stream-cut-solo-pass.jsonl", s)
     assert r.verdict == "pass", r.reason
     availability, completion = r.outcomes
@@ -187,7 +195,7 @@ def test_cold_load_7b_ticket_at_2s_missed_faster_reloads():
 def test_cold_load_7b_fires_the_ttft_p95_ticket_and_pages_nothing():
     """One slow request per eviction (12 evictions, 12 requests over 1 s) puts TTFT p95 over the
     SLO's 1 s threshold while the ratio SLO stays below a page. The p95 ticket catches it."""
-    s = scen.load(SCENARIOS / "cold-load-7b.yaml").base
+    s = as_recorded("cold-load-7b")
     r, llm = replay("cold-load-7b-pass.jsonl", s)
     assert r.verdict == "pass", r.reason
     ticket, ttft_page, availability = r.outcomes

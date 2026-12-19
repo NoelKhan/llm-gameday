@@ -57,6 +57,7 @@ tests:
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-availability is burning its error budget too fast'
         description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/availability.md
 - name: 'llm-gateway-availability: 20x burn pages through the 1h/5m pair and clears 6m after recovery'
   interval: 1m
   input_series:
@@ -79,6 +80,7 @@ tests:
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-availability is burning its error budget too fast'
         description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/availability.md
   - eval_time: 426m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
@@ -104,6 +106,7 @@ tests:
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-availability is burning its error budget too fast'
         description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/availability.md
 - name: 'llm-gateway-availability: slow burn (4x budget) tickets through the 3d/6h pair and never pages'
   interval: 1m
   input_series:
@@ -132,6 +135,7 @@ tests:
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-availability is burning its error budget too fast'
         description: SLO 99% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/availability.md
   - eval_time: 84h
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
@@ -157,6 +161,7 @@ tests:
       exp_annotations:
         summary: 'llm-gateway: llm-gateway-availability is burning its error budget too fast'
         description: SLO 99% over 30d. Fires when 1d/2h windows above 3x burn (10% of the 30d budget); 3d/6h windows above 1x burn (10% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/availability.md
   - eval_time: 4330m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []

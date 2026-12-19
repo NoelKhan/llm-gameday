@@ -2,11 +2,13 @@ name: slow-upstream
 description: >-
   Every response from Ollama reaches the gateway 2 s late, as when the model host sits behind a
   congested or far-away link. The route's ttft_timeout is 8 s, so a 2 s delay never triggers the
-  fallback: the gateway waits and every stream starts late. Hypothesis: the TTFT SLO (95% of
+  fallback: the gateway waits and every stream starts late. Hypothesis: the TTFT SLO (99% of
   streams start within 1 s) pages; status codes stay clean.
 tags: [ttft, latency]
 load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
-baseline: 45s
+# 19 min of warm history at drill scale (x20) covers the 6 h window (18 min), so the burn-rate
+# windows hold a full history when the fault starts, as in production.
+baseline: 19m
 fault:
   type: toxic
   proxy: ollama

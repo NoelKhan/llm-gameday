@@ -13,7 +13,16 @@ from llm_gameday.faults import Ollama, OllamaEvict, Toxic, build
 
 def test_shipped_scenarios_parse():
     names = {scen.load(p).base.name for p in SCENARIOS.glob("*.yaml")}
-    assert names == {"cold-load", "cold-load-7b", "mid-stream-cut", "mid-stream-cut-solo", "primary-down"}
+    assert names == {
+        "cold-load",
+        "cold-load-7b",
+        "flaky-stream",
+        "mid-stream-cut",
+        "mid-stream-cut-solo",
+        "primary-down",
+        "slow-tokens",
+        "slow-upstream",
+    }
     for p in SCENARIOS.glob("*.yaml"):
         s = scen.load(p)
         assert s.base.up_query == 'up{job="llm-gateway"}'

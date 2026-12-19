@@ -1,19 +1,23 @@
 name: flaky-stream
 description: >-
-  A middlebox between the gateway and Ollama resets every keep-alive connection after 45 kB
+  A middlebox between the gateway and Ollama resets every keep-alive connection after 25 kB
   (a per-connection byte cap, as some proxies and VPNs have). A 32-token answer is about 9 kB, so
-  roughly every fifth response is cut after its first byte and the rest complete. The gateway
+  roughly every third response is cut after its first byte and the rest complete. (A 45 kB cap,
+  about one in six cut, paged in 55 s on a fresh stack; with a full hour of history that rate
+  needs about 54 production minutes, ~160 s at drill scale, so it cannot meet a 90 s budget.) The gateway
   cannot fall back once it has started streaming, and the breaks are spread out, so the breaker
   (3 consecutive failures) rarely opens. Hypothesis: the stream-completion SLO pages; the
   status-code SLO stays quiet because every cut response already went out as 200.
 tags: [streaming, sli-choice, intermittent]
 load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
-baseline: 45s
+# 19 min of warm history at drill scale (x20) covers the 6 h window (18 min), so the burn-rate
+# windows hold a full history when the fault starts, as in production.
+baseline: 19m
 fault:
   type: toxic
   proxy: ollama
   toxic: limit_data
-  attributes: { bytes: 45000 }
+  attributes: { bytes: 25000 }
   hold_max: 2m
 expect:
   - alert: SLOErrorBudgetBurnPage
