@@ -24,6 +24,21 @@ second. Full reports: [docs/examples/](docs/examples/).
 | `cold-load`           | primary evicted every 4 s for 2 min         | **no page** (TTFT SLO too)             | every answer; TTFT p95 498 → 601 ms         | none                                            |
 | `cold-load-7b`        | 7B primary evicted every 8 s                | **no page** (TTFT SLO too)             | every answer; TTFT p95 0.2 s → 1.1-4.5 s    | `LLMGatewayTTFTHigh` 53s / 55s                  |
 
+### With a full history (2026-12-20)
+
+The runs above started on an empty Prometheus after 45 s of traffic. These ones start after 19
+minutes of normal traffic, so the 6 h window (18 min at drill scale) is full when the fault lands,
+and the TTFT and tokens-per-second objectives are 99% instead of 95% (findings 9 and 10).
+
+| Scenario              | Fault                                | Users got                                  | Alert that fired (TTD / TTR)                               | Result                |
+| --------------------- | ------------------------------------ | ------------------------------------------ | ---------------------------------------------------------- | --------------------- |
+| `slow-upstream`       | 2 s added to every upstream response | every answer; TTFT p95 0.5 s → 2.2 s       | `SLOErrorBudgetBurnPage` ttft 55s / 95s                    | pass                  |
+| `slow-tokens`         | Ollama link capped at 2 kB/s         | every answer, at about 7 tokens per second | `SLOErrorBudgetBurnPage` tokens-per-second 80s / 25s       | pass                  |
+| `mid-stream-cut-solo` | every response cut, no fallback      | 4 answers cut, then `503 circuit_open`     | `SLOErrorBudgetBurnPage` availability 50s / 100s           | pass                  |
+| `cold-load-7b`        | 7B primary evicted every 8 s         | every answer; TTFT p95 0.2 s → 1.1 s       | `LLMGatewayTTFTHigh` 45s / 55s                             | pass                  |
+| `flaky-stream`        | connections reset after 25 kB        | 33 of 104 answers cut, all status 200      | `SLOErrorBudgetBurnPage` stream-completion **105s** / 20s  | **fail** (budget 90s) |
+| `flaky-stream-half`   | connections reset after 18 kB        | 38 of 89 answers cut, all status 200       | `SLOErrorBudgetBurnPage` stream-completion **90.2s** / 20s | **fail** (budget 90s) |
+
 The question going in was the SLI trap: a stream that breaks mid-way was already sent with status
 200, so an availability SLO on `gateway_requests_total{code=~"5.."}` cannot see it, and only
 `gateway_upstream_errors_total{reason="mid_stream"}` can. The first drill was written to show the
@@ -81,6 +96,18 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
    positive, and that run is kept as a replay test too. The second run used one request at a
    time (0.5 rps). A TTFT threshold is a property of the model and its concurrency, not of the
    gateway.
+9. **A 95% SLO cannot page fast.** A page needs 14.4x burn, which for a 95% target means 72% bad
+   over an hour. `slow-upstream` first ran against that target: every stream was 2 s late, and the
+   TTFT page never fired in 90 s. Even a total breach takes about 43 production minutes to page.
+   The TTFT and tokens-per-second objectives are now 99%, where a total breach needs about 9
+   minutes, and both page inside the budget.
+10. **A drill on an empty Prometheus flatters the alerts.** With a minute of history, the long
+    windows hold little but the fault, so partial faults page far sooner than they would in
+    production. `mid-stream-cut-solo` paged in 25 s that way and in 50 s with a full history. One
+    stream in six cut paged in 55 s on a fresh stack; with a full history even one in three took
+    105 s (35 production minutes) and missed its 90 s budget. `flaky-stream-half` cut 43% and paged
+    at 90.2 s, a miss too. Both stay recorded as failures: the stream-completion page works, but
+    it is slower than its budget for any partial break we tried, so treat it as an open gap.
 
 ## Quick start
 

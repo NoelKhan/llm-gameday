@@ -5,9 +5,9 @@ The mid-stream-cut fault on a route with no fallback target (model chat-solo): e
 |                 |                                                               |
 | --------------- | ------------------------------------------------------------- |
 | Fault           | toxiproxy limit_data (bytes=1500) on proxy ollama, downstream |
-| Started         | 2026-12-13 12:50:29 UTC                                       |
-| Fault injected  | 2026-12-13 12:51:14 UTC                                       |
-| Fault removed   | 2026-12-13 12:52:44 UTC                                       |
+| Started         | 2026-12-20 00:33:03 UTC                                       |
+| Fault injected  | 2026-12-20 00:52:08 UTC                                       |
+| Fault removed   | 2026-12-20 00:53:39 UTC                                       |
 | Fault duration  | 90s                                                           |
 | Verdict         | **PASS**: every alert fired and cleared                       |
 | Time resolution | 5s (poll interval)                                            |
@@ -18,16 +18,16 @@ Time to detect (TTD) runs from fault start to the first poll that finds the aler
 
 | Alert                                                                           | Pending | Firing | Notified | TTD (budget)    | TTR (budget) | Result                                  |
 | ------------------------------------------------------------------------------- | ------- | ------ | -------- | --------------- | ------------ | --------------------------------------- |
-| `SLOErrorBudgetBurnPage{slo="llm-gateway-availability"}`                        | +15s    | +25s   | +25s     | 25s (90s)       | 95s (150s)   | pass: fired and cleared in time         |
+| `SLOErrorBudgetBurnPage{slo="llm-gateway-availability"}`                        | +40s    | +50s   | +50s     | 50s (90s)       | 100s (150s)  | pass: fired and cleared in time         |
 | `SLOErrorBudgetBurnPage{slo="llm-gateway-stream-completion"}` (must stay quiet) | -       | -      | -        | - (watched 90s) | -            | pass: stayed quiet for 90s, as expected |
 
 ## Load
 
-| Phase    | Requests | 2xx | 4xx | 5xx | Errors |
-| -------- | -------- | --- | --- | --- | ------ |
-| baseline | 40       | 38  | 0   | 0   | 0      |
-| fault    | 90       | 0   | 0   | 87  | 0      |
-| recovery | 88       | 84  | 0   | 4   | 0      |
+| Phase    | Requests | 2xx  | 4xx | 5xx | Errors |
+| -------- | -------- | ---- | --- | --- | ------ |
+| baseline | 1144     | 1143 | 0   | 0   | 0      |
+| fault    | 90       | 0    | 0   | 86  | 0      |
+| recovery | 100      | 93   | 0   | 7   | 0      |
 
 ## LLM findings
 
@@ -35,59 +35,54 @@ What the load generator saw. `complete` streams reached `[DONE]`; `truncated` on
 
 | Phase    | Requests | Complete | Truncated | 5xx | Errors | Fell back | TTFT p50 | TTFT p95 |
 | -------- | -------- | -------- | --------- | --- | ------ | --------- | -------- | -------- |
-| baseline | 40       | 38       | 2         | 0   | 0      | 0         | 1209 ms  | 1414 ms  |
-| fault    | 90       | 0        | 3         | 87  | 0      | 0         | 47 ms    | 52 ms    |
-| recovery | 88       | 84       | 0         | 4   | 0      | 0         | 1106 ms  | 1305 ms  |
+| baseline | 1144     | 1143     | 1         | 0   | 0      | 0         | 362 ms   | 584 ms   |
+| fault    | 90       | 0        | 4         | 86  | 0      | 0         | 53 ms    | 149 ms   |
+| recovery | 100      | 93       | 0         | 7   | 0      | 0         | 81 ms    | 528 ms   |
 
 What each SLI saw over the drill (210s, from just before the fault): the highest 5m-window error ratio (15s at drill scale). A page needs 14.4x the budget on both windows of a pair.
 
 | SLO                           | Peak error ratio |
 | ----------------------------- | ---------------- |
 | llm-gateway-availability      | 100.0%           |
-| llm-gateway-stream-completion | 30.0%            |
-| llm-gateway-ttft              | 100.0%           |
+| llm-gateway-stream-completion | 10.0%            |
+| llm-gateway-ttft              | 0.0%             |
 | llm-gateway-tokens-per-second | 0.0%             |
 
-| Gateway counter (increase over the drill) | Value                                                                                                                |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| requests by status code                   | 200: 107, 503: 93                                                                                                    |
-| upstream errors by reason                 | connect: 0, mid_stream: 5                                                                                            |
-| fallbacks by reason                       | breaker_open: 93, connect: 0                                                                                         |
-| breaker state changes by target           | direct/hf.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M: 0, proxied/hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M: 2 |
-| 5s samples with the breaker open          | proxied/hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M: 19                                                             |
+| Gateway counter (increase over the drill) | Value                                                    |
+| ----------------------------------------- | -------------------------------------------------------- |
+| requests by status code                   | 200: 115, 503: 93                                        |
+| upstream errors by reason                 | mid_stream: 2                                            |
+| fallbacks by reason                       | breaker_open: 93                                         |
+| breaker state changes by target           | proxied/hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M: 2  |
+| 5s samples with the breaker open          | proxied/hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M: 19 |
 
 ## Timeline
 
 Offsets are from fault injection.
 
-| Offset | Kind     | Event                                                                                            |
-| ------ | -------- | ------------------------------------------------------------------------------------------------ |
-| -45s   | phase    | scenario mid-stream-cut-solo                                                                     |
-| -45s   | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-ttft,severity=page] active                  |
-| -45s   | alert    | Alertmanager: SLOErrorBudgetBurnTicket[slo=llm-gateway-availability,severity=ticket] active      |
-| -45s   | alert    | Alertmanager: SLOErrorBudgetBurnTicket[slo=llm-gateway-stream-completion,severity=ticket] active |
-| -45s   | alert    | Alertmanager: SLOErrorBudgetBurnTicket[slo=llm-gateway-ttft,severity=ticket] active              |
-| -45s   | phase    | settled: target up, expected alerts quiet                                                        |
-| -45s   | phase    | baseline for 45s under load (1 rps)                                                              |
-| +0s    | fault    | injected: toxiproxy limit_data (bytes=1500) on proxy ollama, downstream                          |
-| +15s   | alert    | Prometheus: SLOErrorBudgetBurnPage{slo="llm-gateway-availability"} pending                       |
-| +25s   | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-availability,severity=page] active          |
-| +25s   | alert    | Prometheus: SLOErrorBudgetBurnPage{slo="llm-gateway-availability"} firing                        |
-| +25s   | alert    | detected SLOErrorBudgetBurnPage{slo="llm-gateway-availability"} after 25s                        |
-| +45s   | alert    | Alertmanager: LLMGatewayFallbackSustained[severity=ticket] active                                |
-| +90s   | recovery | fault removed                                                                                    |
-| +95s   | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-ttft,severity=page] cleared                 |
-| +140s  | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-ttft,severity=page] active                  |
-| +160s  | alert    | Alertmanager: LLMGatewayFallbackSustained[severity=ticket] cleared                               |
-| +185s  | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-availability,severity=page] cleared         |
-| +185s  | alert    | resolved SLOErrorBudgetBurnPage{slo="llm-gateway-availability"} 95s after recovery               |
-| +187s  | phase    | verdict: pass (every alert fired and cleared)                                                    |
+| Offset | Kind     | Event                                                                                       |
+| ------ | -------- | ------------------------------------------------------------------------------------------- |
+| -1145s | phase    | scenario mid-stream-cut-solo                                                                |
+| -1140s | phase    | settled: target up, expected alerts quiet                                                   |
+| -1140s | phase    | baseline for 1140s under load (1 rps)                                                       |
+| +0s    | fault    | injected: toxiproxy limit_data (bytes=1500) on proxy ollama, downstream                     |
+| +40s   | alert    | Prometheus: SLOErrorBudgetBurnPage{slo="llm-gateway-availability"} pending                  |
+| +45s   | alert    | Alertmanager: LLMGatewayFallbackSustained[severity=ticket] active                           |
+| +50s   | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-availability,severity=page] active     |
+| +50s   | alert    | Prometheus: SLOErrorBudgetBurnPage{slo="llm-gateway-availability"} firing                   |
+| +50s   | alert    | detected SLOErrorBudgetBurnPage{slo="llm-gateway-availability"} after 50s                   |
+| +70s   | alert    | Alertmanager: SLOErrorBudgetBurnTicket[slo=llm-gateway-availability,severity=ticket] active |
+| +90s   | recovery | fault removed                                                                               |
+| +160s  | alert    | Alertmanager: LLMGatewayFallbackSustained[severity=ticket] cleared                          |
+| +190s  | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-availability,severity=page] cleared    |
+| +190s  | alert    | resolved SLOErrorBudgetBurnPage{slo="llm-gateway-availability"} 100s after recovery         |
+| +191s  | phase    | verdict: pass (every alert fired and cleared)                                               |
 
 ## Postmortem draft
 
 ### Summary
 
-A planned drill injected: toxiproxy limit_data (bytes=1500) on proxy ollama, downstream. The first alert reached Alertmanager after 25s; the last cleared 95s after the fault was removed. Verdict: pass.
+A planned drill injected: toxiproxy limit_data (bytes=1500) on proxy ollama, downstream. The first alert reached Alertmanager after 50s; the last cleared 100s after the fault was removed. Verdict: pass.
 
 ### Impact
 

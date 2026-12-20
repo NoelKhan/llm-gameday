@@ -203,3 +203,46 @@ def test_cold_load_7b_fires_the_ttft_p95_ticket_and_pages_nothing():
     assert ttft_page.passed and ttft_page.ttd is None
     assert availability.passed and availability.ttd is None
     assert set(llm["requests_by_code"]) == {"200"}
+
+
+# The 2026-12-20 runs: 19 min of normal traffic first, so every burn-rate window is full when the
+# fault starts, and 99% objectives for TTFT and tokens per second.
+
+
+@pytest.mark.parametrize(
+    ("name", "ttd", "ttr"),
+    [
+        ("slow-upstream", 55, 95),
+        ("slow-tokens", 80, 25),
+        ("mid-stream-cut-solo", 50, 100),
+        ("cold-load-7b", 45, 55),
+    ],
+)
+def test_warm_history_drills_pass(name, ttd, ttr):
+    r, _ = replay(f"{name}-warm-pass.jsonl", scen.load(SCENARIOS / f"{name}.yaml").base)
+    assert r.verdict == "pass", r.reason
+    alert, *quiet = r.outcomes
+    assert alert.ttd == pytest.approx(ttd, abs=5.5) and alert.ttr == pytest.approx(ttr, abs=5.5)
+    assert quiet and all(o.passed and o.ttd is None for o in quiet)
+
+
+def test_flaky_stream_pages_too_late_with_a_full_history():
+    """Hypothesis: one stream in three cut pages the stream-completion SLO within 90 s. It paged,
+    but after 105 s: the fault has to outweigh an hour of good traffic first. The budget was not
+    widened to make it pass. The breaker never opened, and the status-code SLO saw nothing."""
+    r, llm = replay("flaky-stream-warm-late.jsonl", scen.load(SCENARIOS / "flaky-stream.yaml").base)
+    assert r.verdict == "fail"
+    completion, availability = r.outcomes
+    assert completion.ttd == pytest.approx(105, abs=5.5) and "budget 90s" in completion.reason
+    assert availability.passed and availability.ttd is None
+    assert set(llm["requests_by_code"]) == {"200"}
+
+
+def test_flaky_stream_half_pages_right_at_the_budget():
+    """43% of streams cut. The live run paged after 90.19 s against a 90 s budget, and its report is
+    a FAIL (docs/examples/flaky-stream-half.report.md). The fake clock polls at exactly 90.0 s, so a
+    replay cannot show the 0.19 s miss: this pins the timing, not the verdict."""
+    r, _ = replay("flaky-stream-half-warm.jsonl", scen.load(SCENARIOS / "flaky-stream-half.yaml").base)
+    completion, availability = r.outcomes
+    assert completion.ttd == pytest.approx(90, abs=1)
+    assert availability.passed and availability.ttd is None

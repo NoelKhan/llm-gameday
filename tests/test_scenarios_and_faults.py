@@ -17,6 +17,7 @@ def test_shipped_scenarios_parse():
         "cold-load",
         "cold-load-7b",
         "flaky-stream",
+        "flaky-stream-half",
         "mid-stream-cut",
         "mid-stream-cut-solo",
         "primary-down",

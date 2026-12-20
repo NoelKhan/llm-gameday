@@ -1,0 +1,28 @@
+name: flaky-stream-half
+description: >-
+  flaky-stream with a tighter byte cap: the middlebox resets every keep-alive connection after
+  18 kB instead of 25 kB. A 32-token answer is about 9 kB, so roughly every second response is cut
+  after its first byte. flaky-stream (about one in three cut) pages, but after 105 s against a 90 s
+  budget: with a full hour of history a 33% break rate has to burn for about 26 production minutes
+  before the 1 h window reaches 14.4x. Hypothesis: at about 50% the stream-completion SLO pages
+  inside 90 s; the status-code SLO stays quiet because every cut response already went out as 200.
+tags: [streaming, sli-choice, intermittent]
+load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
+# 19 min of warm history at drill scale (x20) covers the 6 h window (18 min), so the burn-rate
+# windows hold a full history when the fault starts, as in production.
+baseline: 19m
+fault:
+  type: toxic
+  proxy: ollama
+  toxic: limit_data
+  attributes: { bytes: 18000 }
+  hold_max: 2m
+expect:
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-stream-completion }
+    fires_within: 90s
+    resolves_within: 150s
+  - alert: SLOErrorBudgetBurnPage
+    labels: { slo: llm-gateway-availability }
+    fires_within: 90s
+    quiet: true
