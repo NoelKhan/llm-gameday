@@ -2,10 +2,10 @@ name: flaky-stream-half
 description: >-
   flaky-stream with a tighter byte cap: the middlebox resets every keep-alive connection after
   18 kB instead of 25 kB. A 32-token answer is about 9 kB, so roughly every second response is cut
-  after its first byte. flaky-stream (about one in three cut) pages, but after 105 s against a 90 s
-  budget: with a full hour of history a 33% break rate has to burn for about 26 production minutes
-  before the 1 h window reaches 14.4x. Hypothesis: at about 50% the stream-completion SLO pages
-  inside 90 s; the status-code SLO stays quiet because every cut response already went out as 200.
+  after its first byte. On the 1 h window alone this paged after 90.2 s against the 90 s budget
+  (2026-12-20, 43% cut). Hypothesis: the 15 m / 20x page tier brings it inside the budget (35 s in
+  promtool, plus about 15 s as before, so about 50 s), and stays quiet through the healthy baseline;
+  the status-code SLO stays quiet because every cut response already went out as 200.
 tags: [streaming, sli-choice, intermittent]
 load: { rps: 1, model: chat, max_tokens: 32, workers: 2 }
 # 19 min of warm history at drill scale (x20) covers the 6 h window (18 min), so the burn-rate

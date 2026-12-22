@@ -12,6 +12,15 @@ groups:
       slo: llm-gateway-stream-completion
       service: llm-gateway
       team: llm-platform
+  - record: slo:sli_error:ratio_rate15m
+    expr: |-
+      (sum(rate(gateway_upstream_errors_total{job="llm-gateway",reason="mid_stream"}[45s])))
+      /
+      (sum(rate(gateway_requests_total{job="llm-gateway"}[45s])))
+    labels:
+      slo: llm-gateway-stream-completion
+      service: llm-gateway
+      team: llm-platform
   - record: slo:sli_error:ratio_rate30m
     expr: |-
       (sum(rate(gateway_upstream_errors_total{job="llm-gateway",reason="mid_stream"}[90s])))
@@ -75,6 +84,12 @@ groups:
       slo: llm-gateway-stream-completion
       service: llm-gateway
       team: llm-platform
+  - record: slo:sli_bad_events:increase15m
+    expr: sum(increase(gateway_upstream_errors_total{job="llm-gateway",reason="mid_stream"}[45s]))
+    labels:
+      slo: llm-gateway-stream-completion
+      service: llm-gateway
+      team: llm-platform
 - name: slo-compiler:llm-gateway-stream-completion:meta:drill-x20
   rules:
   - record: slo:objective:ratio
@@ -100,6 +115,14 @@ groups:
   - alert: SLOErrorBudgetBurnPage
     expr: |-
       (
+        slo:sli_error:ratio_rate15m{slo="llm-gateway-stream-completion"} > 0.2
+        and
+        slo:sli_error:ratio_rate5m{slo="llm-gateway-stream-completion"} > 0.2
+        and
+        slo:sli_bad_events:increase15m{slo="llm-gateway-stream-completion"} >= 10
+      )
+      or
+      (
         slo:sli_error:ratio_rate1h{slo="llm-gateway-stream-completion"} > 0.144
         and
         slo:sli_error:ratio_rate5m{slo="llm-gateway-stream-completion"} > 0.144
@@ -118,8 +141,9 @@ groups:
       team: llm-platform
     annotations:
       summary: 'llm-gateway: llm-gateway-stream-completion is burning its error budget too fast'
-      description: SLO 99% over 30d. Fires when 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above
-        6x burn (5% of the 30d budget).
+      description: SLO 99% over 30d. Fires when 15m/5m windows above 20x burn (0.69% of the 30d budget) with at least 10 bad
+        events in 15m; 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d
+        budget).
       runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
       drill: windows compressed x20 by gameday-in-a-box
   - alert: SLOErrorBudgetBurnTicket

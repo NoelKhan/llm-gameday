@@ -4,7 +4,8 @@ description: >-
   from the primary breaks after 1500 bytes, and an open circuit has nowhere to send traffic.
   Measured: after three breaks the circuit opens and, with nowhere to fall back, the gateway answers
   503 circuit_open. The status-code SLO pages on those 503s; the stream-completion SLO, built for
-  this fault, sees only the one break per cooldown and stays quiet.
+  this fault, sees only the one break per cooldown and stays quiet, its 15 m / 20x tier included:
+  the breaks stay under both the 20% share and the 10-event guard.
 tags: [streaming, sli-choice]
 load: { rps: 1, model: chat-solo, max_tokens: 32, workers: 2 }
 # 19 min of warm history at drill scale (x20) covers the 6 h window (18 min), so the burn-rate

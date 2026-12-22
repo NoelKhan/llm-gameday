@@ -57,6 +57,16 @@ spec:
     pageFor: 2m
     ticketFor: 15m
     runbookUrl: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
+    # A third page pair, for this SLO only. A cut stream cannot fall back to another target, and it
+    # went out as a 200, so no status-code alert sees it: this page is the only signal, and with one
+    # stream in three cut the 1h window needs about 28 minutes to give it. The other SLOs don't need
+    # it: a 5xx can fall back and shows in status codes, and a slow answer still arrives.
+    # Thresholds: https://github.com/NoelKhan/slo-compiler/blob/main/docs/fast-page-tier.md
+    fastPage:
+      longWindow: 15m
+      shortWindow: 5m
+      burnRate: 20
+      minBadEvents: 10
 ---
 apiVersion: openslo/v1
 kind: SLO
