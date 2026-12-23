@@ -67,6 +67,9 @@ spec:
       shortWindow: 5m
       burnRate: 20
       minBadEvents: 10
+    # Hold the page through dips: at 1 request a second at drill scale (one every 20 s in production) it
+    # cleared for 20 s in the middle of a fault. The price is that it clears 5 minutes later.
+    pageKeepFiringFor: 5m
 ---
 apiVersion: openslo/v1
 kind: SLO

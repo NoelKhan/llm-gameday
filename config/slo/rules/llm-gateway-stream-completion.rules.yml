@@ -133,6 +133,7 @@ groups:
         slo:sli_error:ratio_rate30m{slo="llm-gateway-stream-completion"} > 0.06
       )
     for: 2m
+    keep_firing_for: 5m
     labels:
       severity: page
       slo: llm-gateway-stream-completion

@@ -138,10 +138,10 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
     production, so expect this on quiet services. At 1 request a second the 5 m window holds 300
     requests. By calculation, not measurement, a dip is then under 1 in 10,000 windows at 30% cut, but
     still about 1 in 5 at 22%. The thresholds were not changed afterwards.
-12. **A counter that starts at its first failure hides its first failures.** llm-gateway does not export
+12. **A counter that starts at its first failure hides its first failures.** llm-gateway did not export
     `gateway_upstream_errors_total{reason="mid_stream"}` until the first stream is cut, and Prometheus
     cannot see an increase in a series that has just appeared. So every cut before the first scrape that
-    sees the new series is lost: one in each flaky-stream run, two of six in `mid-stream-cut-solo`. It applied to the runs before and after alike.
+    saw the new series was lost: one in each flaky-stream run, two of six in `mid-stream-cut-solo`. It applied to the runs before and after alike.
 
 ## Quick start
 

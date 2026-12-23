@@ -58,13 +58,13 @@ tests:
         summary: 'llm-gateway: llm-gateway-stream-completion is burning its error budget too fast'
         description: SLO 99% over 30d. Fires when 15m/5m windows above 20x burn (0.69% of the 30d budget) with at least 10 bad events in 15m; 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
         runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
-- name: 'llm-gateway-stream-completion: 17.2x burn pages through the 1h/5m pair and clears 6m after recovery'
+- name: 'llm-gateway-stream-completion: 17.2x burn pages through the 1h/5m pair and clears 11m after recovery'
   interval: 1m
   input_series:
   - series: gateway_upstream_errors_total{job="llm-gateway",reason="mid_stream"}
-    values: 0 5000+5000x359 1972000+172000x74 14705000+5000x9
+    values: 0 5000+5000x359 1972000+172000x74 14705000+5000x14
   - series: gateway_requests_total{job="llm-gateway"}
-    values: 0 1000000+1000000x359 361000000+1000000x74 436000000+1000000x9
+    values: 0 1000000+1000000x359 361000000+1000000x74 436000000+1000000x14
   alert_rule_test:
   - eval_time: 390m
     alertname: SLOErrorBudgetBurnPage
@@ -81,7 +81,19 @@ tests:
         summary: 'llm-gateway: llm-gateway-stream-completion is burning its error budget too fast'
         description: SLO 99% over 30d. Fires when 15m/5m windows above 20x burn (0.69% of the 30d budget) with at least 10 bad events in 15m; 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
         runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
-  - eval_time: 441m
+  - eval_time: 440m
+    alertname: SLOErrorBudgetBurnPage
+    exp_alerts:
+    - exp_labels:
+        severity: page
+        slo: llm-gateway-stream-completion
+        service: llm-gateway
+        team: llm-platform
+      exp_annotations:
+        summary: 'llm-gateway: llm-gateway-stream-completion is burning its error budget too fast'
+        description: SLO 99% over 30d. Fires when 15m/5m windows above 20x burn (0.69% of the 30d budget) with at least 10 bad events in 15m; 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
+  - eval_time: 446m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
 - name: 'llm-gateway-stream-completion: 8x burn pages through the 6h/30m pair'
@@ -168,13 +180,13 @@ tests:
   - eval_time: 4400m
     alertname: SLOErrorBudgetBurnTicket
     exp_alerts: []
-- name: 'llm-gateway-stream-completion: 30x burn pages through the 15m/5m pair within 13m and clears 4m after recovery'
+- name: 'llm-gateway-stream-completion: 30x burn pages through the 15m/5m pair within 13m and clears 9m after recovery'
   interval: 1m
   input_series:
   - series: gateway_upstream_errors_total{job="llm-gateway",reason="mid_stream"}
-    values: 0 5000+5000x359 2100000+300000x14 6305000+5000x9
+    values: 0 5000+5000x359 2100000+300000x14 6305000+5000x14
   - series: gateway_requests_total{job="llm-gateway"}
-    values: 0 1000000+1000000x359 361000000+1000000x14 376000000+1000000x9
+    values: 0 1000000+1000000x359 361000000+1000000x14 376000000+1000000x14
   alert_rule_test:
   - eval_time: 371m
     alertname: SLOErrorBudgetBurnPage
@@ -191,7 +203,19 @@ tests:
         summary: 'llm-gateway: llm-gateway-stream-completion is burning its error budget too fast'
         description: SLO 99% over 30d. Fires when 15m/5m windows above 20x burn (0.69% of the 30d budget) with at least 10 bad events in 15m; 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
         runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
-  - eval_time: 379m
+  - eval_time: 381m
+    alertname: SLOErrorBudgetBurnPage
+    exp_alerts:
+    - exp_labels:
+        severity: page
+        slo: llm-gateway-stream-completion
+        service: llm-gateway
+        team: llm-platform
+      exp_annotations:
+        summary: 'llm-gateway: llm-gateway-stream-completion is burning its error budget too fast'
+        description: SLO 99% over 30d. Fires when 15m/5m windows above 20x burn (0.69% of the 30d budget) with at least 10 bad events in 15m; 1h/5m windows above 14.4x burn (2% of the 30d budget); 6h/30m windows above 6x burn (5% of the 30d budget).
+        runbook_url: https://github.com/NoelKhan/llm-gateway/blob/main/docs/runbooks/stream-completion.md
+  - eval_time: 384m
     alertname: SLOErrorBudgetBurnPage
     exp_alerts: []
 - name: 'llm-gateway-stream-completion: a low-traffic burst of 8 bad events stays silent (guard: 10 in 15m)'
