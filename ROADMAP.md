@@ -13,13 +13,13 @@
 
 - Faster page for cut streams: a 15 m window at 20x burn on the stream-completion SLO. `flaky-stream`
   went from 105 s to 60 s and `flaky-stream-half` from 90.2 s to 45 s, against the same 90 s budget.
+- That page is held for 5 m (15 s in a drill) after its condition clears, so most dips at low traffic no
+  longer clear it (finding 11). slo-compiler's `docs/fast-page-tier.md` works out the cost.
+- llm-gateway exports its upstream error counters at zero from the start, so the first cuts count (finding 12).
 
 ## v2
 
-- Stop the faster page flapping at low traffic (finding 11), for example with Prometheus's
-  `keep_firing_for`, as an slo-compiler option. Work out the cost in slower clearing first.
 - Have the runner report an alert that clears and returns while the fault is still on.
-- Export llm-gateway's error counters at zero from the start, so the first cuts count (finding 12).
 - TTFT against the burn-rate pair at several eviction rates and traffic levels, to find where a
   cold-load storm starts to page (both measured runs, 1.5B and 7B, did not).
 - Per-route TTFT SLOs (a 7B route and a 1.5B route need different thresholds). The TTFT p95

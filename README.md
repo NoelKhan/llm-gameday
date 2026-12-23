@@ -137,11 +137,14 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
     window in nine. A drill at 1 request a second has the window counts of 1 request every 20 s in
     production, so expect this on quiet services. At 1 request a second the 5 m window holds 300
     requests. By calculation, not measurement, a dip is then under 1 in 10,000 windows at 30% cut, but
-    still about 1 in 5 at 22%. The thresholds were not changed afterwards.
+    still about 1 in 5 at 22%. The thresholds were not changed afterwards. Since 2026-12-24 the page is held for 5 m
+    after its condition clears (`pageKeepFiringFor`, 15 s in a drill), so most such dips no longer clear it.
+    It also clears that much later after a real recovery.
 12. **A counter that starts at its first failure hides its first failures.** llm-gateway did not export
     `gateway_upstream_errors_total{reason="mid_stream"}` until the first stream is cut, and Prometheus
     cannot see an increase in a series that has just appeared. So every cut before the first scrape that
-    saw the new series was lost: one in each flaky-stream run, two of six in `mid-stream-cut-solo`. It applied to the runs before and after alike.
+    saw the new series was lost: one in each flaky-stream run, two of six in `mid-stream-cut-solo`. It applied to the runs before and after alike. Fixed in
+    llm-gateway with a test: for every target in a route, the counters now start at zero.
 
 ## Quick start
 
