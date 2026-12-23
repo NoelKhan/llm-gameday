@@ -9,8 +9,17 @@
   answers; findings from Prometheus per drill; record/replay fixtures of the real runs.
 - The SLI trap as a deterministic e2e stage on fake-ollama.
 
+## After v1 (done)
+
+- Faster page for cut streams: a 15 m window at 20x burn on the stream-completion SLO. `flaky-stream`
+  went from 105 s to 60 s and `flaky-stream-half` from 90.2 s to 45 s, against the same 90 s budget.
+
 ## v2
 
+- Stop the faster page flapping at low traffic (finding 11), for example with Prometheus's
+  `keep_firing_for`, as an slo-compiler option. Work out the cost in slower clearing first.
+- Have the runner report an alert that clears and returns while the fault is still on.
+- Export llm-gateway's error counters at zero from the start, so the first cuts count (finding 12).
 - TTFT against the burn-rate pair at several eviction rates and traffic levels, to find where a
   cold-load storm starts to page (both measured runs, 1.5B and 7B, did not).
 - Per-route TTFT SLOs (a 7B route and a 1.5B route need different thresholds). The TTFT p95

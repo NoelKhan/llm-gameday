@@ -39,6 +39,23 @@ and the TTFT and tokens-per-second objectives are 99% instead of 95% (findings 9
 | `flaky-stream`        | connections reset after 25 kB        | 33 of 104 answers cut, all status 200      | `SLOErrorBudgetBurnPage` stream-completion **105s** / 20s  | **fail** (budget 90s) |
 | `flaky-stream-half`   | connections reset after 18 kB        | 38 of 89 answers cut, all status 200       | `SLOErrorBudgetBurnPage` stream-completion **90.2s** / 20s | **fail** (budget 90s) |
 
+### With a faster page for cut streams (2026-12-23)
+
+The two failures above led to an extra page window on the stream-completion SLO: over 20% of streams
+cut across both 15 m and 5 m, with at least 10 cut. The thresholds come from
+[detection-time and false-page tables](https://github.com/NoelKhan/slo-compiler/blob/main/docs/fast-page-tier.md),
+and the predictions were committed before the drills ran. The faults and the 90 s budget are unchanged.
+
+| Scenario              | Users got                              | Page              | Before (TTD / TTR)    | Predicted               | Now (TTD / TTR) | Result                                      |
+| --------------------- | -------------------------------------- | ----------------- | --------------------- | ----------------------- | --------------- | ------------------------------------------- |
+| `flaky-stream`        | 25 of 86 answers cut, all status 200   | stream-completion | 105s / 20s, **fail**  | about 55 s              | **60s** / 15s   | pass, but **the page flapped** (finding 11) |
+| `flaky-stream-half`   | 40 of 90 answers cut, all status 200   | stream-completion | 90.2s / 20s, **fail** | about 50 s              | **45s** / 25s   | pass, page stayed on                        |
+| `mid-stream-cut-solo` | 6 answers cut, then `503 circuit_open` | availability      | 50s / 100s, pass      | stream-completion quiet | 55s / 110s      | pass, stream-completion stayed quiet        |
+
+One run each. No alert was even pending in any of the three 19-minute baselines (about 1,150
+requests each). No stream was cut in them either, so that shows a healthy stack stays quiet, not that the
+page tolerates a low rate of cuts. The false-page tables cover that on paper only.
+
 The question going in was the SLI trap: a stream that breaks mid-way was already sent with status
 200, so an availability SLO on `gateway_requests_total{code=~"5.."}` cannot see it, and only
 `gateway_upstream_errors_total{reason="mid_stream"}` can. The first drill was written to show the
@@ -106,8 +123,25 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
     production. `mid-stream-cut-solo` paged in 25 s that way and in 50 s with a full history. One
     stream in six cut paged in 55 s on a fresh stack; with a full history even one in three took
     105 s (35 production minutes) and missed its 90 s budget. `flaky-stream-half` cut 43% and paged
-    at 90.2 s, a miss too. Both stay recorded as failures: the stream-completion page works, but
-    it is slower than its budget for any partial break we tried, so treat it as an open gap.
+    at 90.2 s, a miss too. An hour of good traffic has to be outweighed first, so no partial
+    break we tried paged in time. The 15 m window added on 2026-12-23 closes that gap at about one
+    stream in three and above. At 20% cut and below nothing changed: by calculation the page still
+    takes 45 production minutes or more.
+11. **The faster page flaps at low traffic.** In `flaky-stream` it fired at 60 s, cleared at 65 s and
+    came back at 85 s, with the fault still on. The drill passed, because the runner checks when an
+    alert fires and clears, not whether it stays on. The minimum of 10 cut streams was not the cause: the
+    count held at 13.5 and the 15 m ratio at 30%. It was the 5 m window, 15 s in a drill, which
+    sees about 10 requests at one a second: two cuts instead of three is 20%, and the page needs over
+    20%. The dip lasted about 10 s, and the alert's `for` ran again after it. With 44% cut the page stayed
+    on, but that fault cuts streams almost regularly; random cuts at that rate would dip in about one
+    window in nine. A drill at 1 request a second has the window counts of 1 request every 20 s in
+    production, so expect this on quiet services. At 1 request a second the 5 m window holds 300
+    requests. By calculation, not measurement, a dip is then under 1 in 10,000 windows at 30% cut, but
+    still about 1 in 5 at 22%. The thresholds were not changed afterwards.
+12. **A counter that starts at its first failure hides its first failures.** llm-gateway does not export
+    `gateway_upstream_errors_total{reason="mid_stream"}` until the first stream is cut, and Prometheus
+    cannot see an increase in a series that has just appeared. So every cut before the first scrape that
+    sees the new series is lost: one in each flaky-stream run, two of six in `mid-stream-cut-solo`. It applied to the runs before and after alike.
 
 ## Quick start
 
@@ -156,8 +190,9 @@ runner (gameday-in-a-box) polls both, injects the fault, records every API call
 ```
 
 - `slo/llm-gateway.yaml`: four SLOs. Availability (5xx status codes) and stream completion
-  (`reason="mid_stream"`) are two answers to "did the user get an answer?"; TTFT (95% within 1 s)
-  and a tokens-per-second floor (95% above 10 tok/s) cover speed.
+  (`reason="mid_stream"`) are two answers to "did the user get an answer?"; TTFT (99% within 1 s)
+  and a tokens-per-second floor (99% above 10 tok/s) cover speed. Stream completion alone has the
+  faster 15 m page, because a cut stream cannot fall back and no other alert sees it.
 - `config/slo/`: slo-compiler's rules and its promtool tests, verbatim. `config/rules/drill/`:
   the same rules with windows divided by 20. `config/rules/llm-gameday.rules.yml`: the hand-written
   fallback ticket, because a working fallback keeps every user-facing SLO green.
@@ -176,6 +211,9 @@ Go, Docker, Ollama or the models.
 
 ## Honest limits
 
+- Drill rules divide the windows by 20 but not the minimum of 10 cut streams, so at 1 request a second
+  that minimum weighs as it would at 1 every 20 s in production. It could delay a drill's page by about
+  one cut. It did not here: the count passed 10 at the same evaluation as the ratio passed 20%.
 - One Mac, one Ollama shared with whatever else runs on it. Another app's 7B model moved TTFT by
   more than any injected fault did. The `cold-load` drills ran on an idle Ollama, one eviction
   rate each (4 s for the 1.5B, 8 s for the 7B), at one traffic level.

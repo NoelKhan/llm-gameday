@@ -94,7 +94,8 @@ def render(result: dict, llm: dict) -> str:
     peak = llm.get("sli_peak", {})
     lines += [
         f"What each SLI saw over the drill ({w}, from just before the fault): the highest 5m-window error ratio "
-        "(15s at drill scale). A page needs 14.4x the budget on both windows of a pair.",
+        "(15s at drill scale). A page needs both windows of a pair over their burn rate: 14.4x the budget on "
+        "1h/5m or 6x on 6h/30m, and for stream-completion also 20x on 15m/5m with at least 10 cut streams.",
         "",
         "| SLO | Peak error ratio |",
         "|---|---|",

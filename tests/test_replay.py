@@ -5,6 +5,7 @@ drills measured. The first run is kept as it failed: it is the hypothesis the dr
 """
 
 import dataclasses
+import json
 
 import pytest
 import yaml
@@ -246,3 +247,57 @@ def test_flaky_stream_half_pages_right_at_the_budget():
     completion, availability = r.outcomes
     assert completion.ttd == pytest.approx(90, abs=1)
     assert availability.passed and availability.ttd is None
+
+
+# The 2026-12-23 runs: the same faults and budgets, with the 15 m / 20x page tier on stream completion.
+
+
+@pytest.mark.parametrize(
+    ("fixture", "name", "ttd", "ttr"),
+    [
+        ("flaky-stream-fast-page", "flaky-stream", 60, 15),
+        ("flaky-stream-half-fast-page", "flaky-stream-half", 45, 25),
+        ("mid-stream-cut-solo-fast-page", "mid-stream-cut-solo", 55, 110),
+    ],
+)
+def test_fast_page_tier_drills_pass(fixture, name, ttd, ttr):
+    r, _ = replay(f"{fixture}.jsonl", scen.load(SCENARIOS / f"{name}.yaml").base)
+    assert r.verdict == "pass", r.reason
+    alert, *quiet = r.outcomes
+    assert alert.ttd == pytest.approx(ttd, abs=5.5) and alert.ttr == pytest.approx(ttr, abs=5.5)
+    assert quiet and all(o.passed and o.ttd is None for o in quiet)
+
+
+@pytest.mark.parametrize(
+    "fixture", ["flaky-stream-fast-page", "flaky-stream-half-fast-page", "mid-stream-cut-solo-fast-page"]
+)
+def test_no_alert_is_even_pending_in_the_19_minute_baseline(fixture):
+    """Prometheus was asked for pending and firing alerts every 5 s. No stream was cut in the baseline,
+    so this shows a healthy stack stays quiet, not that the page tolerates a low rate of cuts."""
+    calls = [json.loads(line) for line in (FIXTURES / f"{fixture}.jsonl").read_text().splitlines()]
+    injected = next(i for i, c in enumerate(calls) if c["service"] == "toxiproxy" and c["method"] == "POST")
+    before = [c for c in calls[:injected] if c["path"] == "/api/v1/alerts"]
+    assert len(before) >= 228  # 19 min at one poll every 5 s
+    assert all(json.loads(c["body"])["data"]["alerts"] == [] for c in before)
+
+
+def page_changes(fixture, name):
+    """[(change, seconds after the fault started)] for the stream-completion page, and when the fault ended."""
+    r, _ = replay(fixture, scen.load(SCENARIOS / f"{name}.yaml").base)
+    page = "Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-stream-completion,severity=page] "
+    changes = [(e.text.removeprefix(page), e.t - r.fault_at) for e in r.events if e.text.startswith(page)]
+    return changes, r.recovered_at - r.fault_at
+
+
+def test_flaky_stream_page_flaps_at_one_request_a_second():
+    """Known limit, kept as it happened: the drill passed at 60 s, but the page cleared 5 s later and
+    came back 20 s after that, with the fault still on. The 15 s window sees about 10 requests, so one
+    cut fewer takes it to 20%. In the run with 44% cut the page stayed on."""
+    changes, fault_end = page_changes("flaky-stream-fast-page.jsonl", "flaky-stream")
+    assert [c for c, _ in changes] == ["active", "cleared", "active", "cleared"]
+    assert [t for _, t in changes] == pytest.approx([60, 65, 85, 105], abs=2.5)
+    assert changes[2][1] < fault_end < changes[3][1]  # it cleared and came back during the fault
+
+    changes, fault_end = page_changes("flaky-stream-half-fast-page.jsonl", "flaky-stream-half")
+    assert [c for c, _ in changes] == ["active", "cleared"]
+    assert changes[0][1] < fault_end < changes[1][1]
