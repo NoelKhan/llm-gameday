@@ -5,18 +5,12 @@ flaky-stream with a tighter byte cap: the middlebox resets every keep-alive conn
 |                 |                                                                |
 | --------------- | -------------------------------------------------------------- |
 | Fault           | toxiproxy limit_data (bytes=18000) on proxy ollama, downstream |
-| Started         | 2026-12-23 03:13:24 UTC                                        |
-| Fault injected  | 2026-12-23 03:32:34 UTC                                        |
-| Fault removed   | 2026-12-23 03:34:05 UTC                                        |
+| Started         | 2026-12-24 05:21:53 UTC                                        |
+| Fault injected  | 2026-12-24 05:41:03 UTC                                        |
+| Fault removed   | 2026-12-24 05:42:33 UTC                                        |
 | Fault duration  | 90s                                                            |
 | Verdict         | **PASS**: every alert fired and cleared                        |
 | Time resolution | 5s (poll interval)                                             |
-
-> **Added by hand:** the page stayed on from +45 s until after recovery. The 5 m ratio, saved in this run,
-> was 40% to 50% from +15 s until the fault was removed; after that the 1 h pair kept the page on until
-> +115 s. The byte cap cuts streams almost regularly. Random cuts at the same rate would dip to 20% in about
-> one such window in nine, so one steady run does not show that this cut rate never flaps. Predicted before the run: about 50 s. Before the 15 m tier: 90.2 s, a fail
-> (2026-12-20).
 
 ## Alerts
 
@@ -24,7 +18,7 @@ Time to detect (TTD) runs from fault start to the first poll that finds the aler
 
 | Alert                                                                      | Pending | Firing | Notified | TTD (budget)    | TTR (budget) | Result                                  |
 | -------------------------------------------------------------------------- | ------- | ------ | -------- | --------------- | ------------ | --------------------------------------- |
-| `SLOErrorBudgetBurnPage{slo="llm-gateway-stream-completion"}`              | +35s    | +45s   | +45s     | 45s (90s)       | 25s (150s)   | pass: fired and cleared in time         |
+| `SLOErrorBudgetBurnPage{slo="llm-gateway-stream-completion"}`              | +35s    | +45s   | +45s     | 45s (90s)       | 30s (150s)   | pass: fired and cleared in time         |
 | `SLOErrorBudgetBurnPage{slo="llm-gateway-availability"}` (must stay quiet) | -       | -      | -        | - (watched 90s) | -            | pass: stayed quiet for 90s, as expected |
 
 ## Load
@@ -32,8 +26,8 @@ Time to detect (TTD) runs from fault start to the first poll that finds the aler
 | Phase    | Requests | 2xx  | 4xx | 5xx | Errors |
 | -------- | -------- | ---- | --- | --- | ------ |
 | baseline | 1148     | 1148 | 0   | 0   | 0      |
-| fault    | 90       | 50   | 0   | 0   | 0      |
-| recovery | 26       | 26   | 0   | 0   | 0      |
+| fault    | 93       | 54   | 0   | 0   | 0      |
+| recovery | 30       | 30   | 0   | 0   | 0      |
 
 ## LLM findings
 
@@ -41,9 +35,9 @@ What the load generator saw. `complete` streams reached `[DONE]`; `truncated` on
 
 | Phase    | Requests | Complete | Truncated | 5xx | Errors | Fell back | TTFT p50 | TTFT p95 |
 | -------- | -------- | -------- | --------- | --- | ------ | --------- | -------- | -------- |
-| baseline | 1148     | 1148     | 0         | 0   | 0      | 0         | 378 ms   | 510 ms   |
-| fault    | 90       | 50       | 40        | 0   | 0      | 0         | 80 ms    | 528 ms   |
-| recovery | 26       | 26       | 0         | 0   | 0      | 0         | 80 ms    | 527 ms   |
+| baseline | 1148     | 1148     | 0         | 0   | 0      | 0         | 284 ms   | 489 ms   |
+| fault    | 90       | 54       | 36        | 0   | 0      | 3         | 44 ms    | 468 ms   |
+| recovery | 30       | 30       | 0         | 0   | 0      | 0         | 42 ms    | 57 ms    |
 
 What each SLI saw over the drill (150s, from just before the fault): the highest 5m-window error ratio (15s at drill scale). A page needs both windows of a pair over their burn rate: 14.4x the budget on 1h/5m or 6x on 6h/30m, and for stream-completion also 20x on 15m/5m with at least 10 cut streams.
 
@@ -51,16 +45,16 @@ What each SLI saw over the drill (150s, from just before the fault): the highest
 | ----------------------------- | ---------------- |
 | llm-gateway-availability      | -                |
 | llm-gateway-stream-completion | 50.0%            |
-| llm-gateway-ttft              | 0.0%             |
+| llm-gateway-ttft              | 2.3%             |
 | llm-gateway-tokens-per-second | 0.0%             |
 
-| Gateway counter (increase over the drill) | Value                                                   |
-| ----------------------------------------- | ------------------------------------------------------- |
-| requests by status code                   | 200: 151                                                |
-| upstream errors by reason                 | mid_stream: 41                                          |
-| fallbacks by reason                       | none                                                    |
-| breaker state changes by target           | proxied/hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M: 0 |
-| 5s samples with the breaker open          | none                                                    |
+| Gateway counter (increase over the drill) | Value                                                                                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| requests by status code                   | 200: 151                                                                                                               |
+| upstream errors by reason                 | connect: 3, mid_stream: 37, status_429: 0, status_500: 0, status_502: 0, status_503: 0, status_504: 0, ttft_timeout: 0 |
+| fallbacks by reason                       | connect: 2                                                                                                             |
+| breaker state changes by target           | direct/hf.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M: 0, proxied/hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M: 0   |
+| 5s samples with the breaker open          | none                                                                                                                   |
 
 ## Timeline
 
@@ -76,17 +70,19 @@ Offsets are from fault injection.
 | +45s   | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-stream-completion,severity=page] active     |
 | +45s   | alert    | Prometheus: SLOErrorBudgetBurnPage{slo="llm-gateway-stream-completion"} firing                   |
 | +45s   | alert    | detected SLOErrorBudgetBurnPage{slo="llm-gateway-stream-completion"} after 45s                   |
-| +90s   | alert    | Alertmanager: SLOErrorBudgetBurnTicket[slo=llm-gateway-stream-completion,severity=ticket] active |
+| +60s   | alert    | Alertmanager: LLMGatewayTTFTHigh[severity=ticket] active                                         |
+| +70s   | alert    | Alertmanager: LLMGatewayTTFTHigh[severity=ticket] cleared                                        |
+| +85s   | alert    | Alertmanager: SLOErrorBudgetBurnTicket[slo=llm-gateway-stream-completion,severity=ticket] active |
 | +90s   | recovery | fault removed                                                                                    |
-| +115s  | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-stream-completion,severity=page] cleared    |
-| +115s  | alert    | resolved SLOErrorBudgetBurnPage{slo="llm-gateway-stream-completion"} 25s after recovery          |
-| +116s  | phase    | verdict: pass (every alert fired and cleared)                                                    |
+| +120s  | alert    | Alertmanager: SLOErrorBudgetBurnPage[slo=llm-gateway-stream-completion,severity=page] cleared    |
+| +120s  | alert    | resolved SLOErrorBudgetBurnPage{slo="llm-gateway-stream-completion"} 30s after recovery          |
+| +120s  | phase    | verdict: pass (every alert fired and cleared)                                                    |
 
 ## Postmortem draft
 
 ### Summary
 
-A planned drill injected: toxiproxy limit_data (bytes=18000) on proxy ollama, downstream. The first alert reached Alertmanager after 45s; the last cleared 25s after the fault was removed. Verdict: pass.
+A planned drill injected: toxiproxy limit_data (bytes=18000) on proxy ollama, downstream. The first alert reached Alertmanager after 45s; the last cleared 30s after the fault was removed. Verdict: pass.
 
 ### Impact
 

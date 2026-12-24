@@ -14,7 +14,7 @@
 - Faster page for cut streams: a 15 m window at 20x burn on the stream-completion SLO. `flaky-stream`
   went from 105 s to 60 s and `flaky-stream-half` from 90.2 s to 45 s, against the same 90 s budget.
 - That page is held for 5 m (15 s in a drill) after its condition clears, so most dips at low traffic no
-  longer clear it (finding 11). slo-compiler's `docs/fast-page-tier.md` works out the cost.
+  longer clear it (finding 11); the 2026-12-24 `flaky-stream` run held through one. slo-compiler's `docs/fast-page-tier.md` works out the cost.
 - llm-gateway exports its upstream error counters at zero from the start, so the first cuts count (finding 12).
 
 ## v2

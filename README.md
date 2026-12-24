@@ -56,6 +56,23 @@ One run each. No alert was even pending in any of the three 19-minute baselines 
 requests each). No stream was cut in them either, so that shows a healthy stack stays quiet, not that the
 page tolerates a low rate of cuts. The false-page tables cover that on paper only.
 
+### With the page held and the counters starting at zero (2026-12-24)
+
+Findings 11 and 12 led to two more changes: the stream-completion page is held for 5 m (15 s in a drill)
+after its condition clears, and llm-gateway exports its error counters at zero from the start. Same faults,
+same budgets, [predictions written first](docs/held-page-predictions.md).
+
+| Scenario              | Users got                              | Page              | Before (TTD / TTR) | Predicted    | Now (TTD / TTR) | Result                                  |
+| --------------------- | -------------------------------------- | ----------------- | ------------------ | ------------ | --------------- | --------------------------------------- |
+| `flaky-stream`        | 28 of 90 answers cut, all status 200   | stream-completion | 60s / 15s, flapped | 55-60s / 30s | **50s** / 30s   | pass, the page dipped but **stayed on** |
+| `flaky-stream-half`   | 36 of 90 answers cut, all status 200   | stream-completion | 45s / 25s          | 40-45s / 40s | 45s / 30s       | pass, page stayed on                    |
+| `mid-stream-cut-solo` | 6 answers cut, then `503 circuit_open` | availability      | 55s / 110s         | 55s / 110s   | 55s / 100s      | pass, stream-completion stayed quiet    |
+
+One run each again. In `flaky-stream` the condition cleared about 3 s before the fault was removed and came
+back within 10 s. Prometheus marks such an alert with `keepFiringSince`, so the recording shows that only the
+hold kept the page on. A replay test pins it. The gateway counted at least as many cuts as the clients saw
+in every run, so none was lost this time.
+
 The question going in was the SLI trap: a stream that breaks mid-way was already sent with status
 200, so an availability SLO on `gateway_requests_total{code=~"5.."}` cannot see it, and only
 `gateway_upstream_errors_total{reason="mid_stream"}` can. The first drill was written to show the
@@ -138,8 +155,9 @@ canceled` counted as a `mid_stream` upstream error and a breaker failure. Three 
     production, so expect this on quiet services. At 1 request a second the 5 m window holds 300
     requests. By calculation, not measurement, a dip is then under 1 in 10,000 windows at 30% cut, but
     still about 1 in 5 at 22%. The thresholds were not changed afterwards. Since 2026-12-24 the page is held for 5 m
-    after its condition clears (`pageKeepFiringFor`, 15 s in a drill), so most such dips no longer clear it.
-    It also clears that much later after a real recovery.
+    after its condition clears (`pageKeepFiringFor`, 15 s in a drill), so most such dips no longer clear
+    it: the next `flaky-stream` run dipped too, and the page stayed on. It also clears that much later
+    after a real recovery.
 12. **A counter that starts at its first failure hides its first failures.** llm-gateway did not export
     `gateway_upstream_errors_total{reason="mid_stream"}` until the first stream is cut, and Prometheus
     cannot see an increase in a series that has just appeared. So every cut before the first scrape that

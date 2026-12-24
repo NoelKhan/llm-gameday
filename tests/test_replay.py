@@ -258,6 +258,10 @@ def test_flaky_stream_half_pages_right_at_the_budget():
         ("flaky-stream-fast-page", "flaky-stream", 60, 15),
         ("flaky-stream-half-fast-page", "flaky-stream-half", 45, 25),
         ("mid-stream-cut-solo-fast-page", "mid-stream-cut-solo", 55, 110),
+        # 2026-12-24: the same again, with the page held for 5 m (15 s here) and the counters starting at zero
+        ("flaky-stream-held-page", "flaky-stream", 50, 30),
+        ("flaky-stream-half-held-page", "flaky-stream-half", 45, 30),
+        ("mid-stream-cut-solo-held-page", "mid-stream-cut-solo", 55, 100),
     ],
 )
 def test_fast_page_tier_drills_pass(fixture, name, ttd, ttr):
@@ -268,13 +272,12 @@ def test_fast_page_tier_drills_pass(fixture, name, ttd, ttr):
     assert quiet and all(o.passed and o.ttd is None for o in quiet)
 
 
-@pytest.mark.parametrize(
-    "fixture", ["flaky-stream-fast-page", "flaky-stream-half-fast-page", "mid-stream-cut-solo-fast-page"]
-)
-def test_no_alert_is_even_pending_in_the_19_minute_baseline(fixture):
+@pytest.mark.parametrize("run", ["fast-page", "held-page"])
+@pytest.mark.parametrize("name", ["flaky-stream", "flaky-stream-half", "mid-stream-cut-solo"])
+def test_no_alert_is_even_pending_in_the_19_minute_baseline(name, run):
     """Prometheus was asked for pending and firing alerts every 5 s. No stream was cut in the baseline,
     so this shows a healthy stack stays quiet, not that the page tolerates a low rate of cuts."""
-    calls = [json.loads(line) for line in (FIXTURES / f"{fixture}.jsonl").read_text().splitlines()]
+    calls = [json.loads(line) for line in (FIXTURES / f"{name}-{run}.jsonl").read_text().splitlines()]
     injected = next(i for i, c in enumerate(calls) if c["service"] == "toxiproxy" and c["method"] == "POST")
     before = [c for c in calls[:injected] if c["path"] == "/api/v1/alerts"]
     assert len(before) >= 228  # 19 min at one poll every 5 s
@@ -301,3 +304,30 @@ def test_flaky_stream_page_flaps_at_one_request_a_second():
     changes, fault_end = page_changes("flaky-stream-half-fast-page.jsonl", "flaky-stream-half")
     assert [c for c, _ in changes] == ["active", "cleared"]
     assert changes[0][1] < fault_end < changes[1][1]
+
+
+def held_during_the_fault(fixture):
+    """Polls, with the fault still on, where only the hold kept the page firing (Prometheus says so itself)."""
+    calls = [json.loads(line) for line in (FIXTURES / fixture).read_text().splitlines()]
+    toxics = [(i, c["method"]) for i, c in enumerate(calls) if c["service"] == "toxiproxy"]
+    injected = next(i for i, method in toxics if method == "POST")
+    removed = next(i for i, method in toxics if method == "DELETE" and i > injected)
+    polls = [c for c in calls[injected:removed] if c["path"] == "/api/v1/alerts"]
+    return [
+        a
+        for c in polls
+        for a in json.loads(c["body"])["data"]["alerts"]
+        if a["labels"]["alertname"] == "SLOErrorBudgetBurnPage" and a.get("keepFiringSince")
+    ]
+
+
+def test_the_hold_kept_the_page_on_through_a_dip():
+    """The dip that cleared the page on 2026-12-23 came back on 2026-12-24, and the page stayed on."""
+    dips = held_during_the_fault("flaky-stream-held-page.jsonl")
+    assert dips and all(a["state"] == "firing" for a in dips)
+    assert dips[0]["labels"]["slo"] == "llm-gateway-stream-completion"
+
+    for name in ("flaky-stream", "flaky-stream-half"):
+        changes, fault_end = page_changes(f"{name}-held-page.jsonl", name)
+        assert [c for c, _ in changes] == ["active", "cleared"]
+        assert changes[0][1] < fault_end < changes[1][1]
